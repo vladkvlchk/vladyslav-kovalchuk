@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { cases } from "@/data/cases";
+import { posts } from "@/data/posts";
 import { CaseCard } from "@/components/case-card";
+import { PostCard } from "@/components/post-card";
 import { Section } from "@/components/section";
 import { AsciiVideoBackground } from "@/components/ascii-video-background";
 
@@ -12,19 +14,25 @@ const glass =
 
 const focus = [
   {
-    title: "Component architecture",
+    title: "State that cannot lie",
     description:
-      "Designing systems that stay maintainable as products scale — clear boundaries, minimal coupling, predictable data flow.",
+      "Modelling UI state as discriminated unions instead of boolean flags, so impossible states are unrepresentable rather than merely unlikely.",
+    proof: "8 states, 0 boolean flags in a trading UI",
+    href: "/cases/trading-ui-irreversible-actions",
   },
   {
-    title: "Performance",
+    title: "Measured performance",
     description:
-      "Keeping interfaces fast through measured optimization: code splitting, render efficiency, and disciplined dependency management.",
+      "Optimizing against numbers, not instinct — profiling first, then cutting the thing that actually costs, and reporting what it cost before and after.",
+    proof: "1.8 MB video to 79 KB, ~3 ms per frame",
+    href: "/cases/ascii-video-portfolio-background",
   },
   {
-    title: "Developer experience",
+    title: "Interfaces that degrade",
     description:
-      "Building tools and patterns that help teams ship confidently — type safety, testing strategies, and clear documentation.",
+      "Deciding which data is allowed to go stale, so the parts of a product that touch a user's money keep working when a backend does not.",
+    proof: "Balances survive the API going down",
+    href: "/cases/onchain-indexer-zero-eth-calls",
   },
 ];
 
@@ -85,6 +93,12 @@ export default function Home() {
               >
                 {item.description}
               </p>
+              <Link
+                href={item.href}
+                className={`mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${glass}`}
+              >
+                {item.proof} &rarr;
+              </Link>
             </li>
           ))}
         </ul>
@@ -92,8 +106,8 @@ export default function Home() {
 
       {/* Selected cases */}
       <Section
-        title="Selected work"
-        subtitle="Problems I have solved for real products."
+        title="Selected engineering work"
+        subtitle="The decision, the tradeoff, and what it still owes."
         glassTitle
       >
         <div className="grid gap-10">
@@ -107,6 +121,27 @@ export default function Home() {
             className={`text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors ${glass}`}
           >
             All case studies &rarr;
+          </Link>
+        </div>
+      </Section>
+
+      {/* Writing */}
+      <Section
+        title="Writing"
+        subtitle="Notes on the React patterns I keep arguing about."
+        glassTitle
+      >
+        <div className="grid gap-8">
+          {posts.map((post) => (
+            <PostCard key={post.slug} {...post} />
+          ))}
+        </div>
+        <div className="mt-10">
+          <Link
+            href="/blog"
+            className={`text-sm font-medium text-zinc-900 dark:text-zinc-100 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors ${glass}`}
+          >
+            All posts &rarr;
           </Link>
         </div>
       </Section>
