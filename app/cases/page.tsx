@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { cases } from "@/data/cases";
+import { cases, sideProjects } from "@/data/cases";
 import { CaseCard } from "@/components/case-card";
 import { PageHeader } from "@/components/page-header";
+import { Section } from "@/components/section";
+import { SideProjectList } from "@/components/side-project-list";
 
 export const metadata: Metadata = {
   title: "Case Studies",
@@ -21,6 +23,13 @@ export default function CasesPage() {
           <CaseCard key={c.slug} {...c} />
         ))}
       </div>
+
+      <Section
+        title="Also built"
+        subtitle="Shipped, but without a write-up — the scope is on the label."
+      >
+        <SideProjectList projects={sideProjects} />
+      </Section>
     </>
   );
 }

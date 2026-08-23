@@ -260,3 +260,45 @@ export const cases: CaseStudy[] = [
 export function getCaseBySlug(slug: string): CaseStudy | undefined {
   return cases.find((c) => c.slug === slug);
 }
+
+/**
+ * Projects that are real but do not carry a full case study — either because
+ * the interesting work is not frontend, or because they are small enough that
+ * the artifact speaks for itself. Listed with their actual scope so nobody
+ * clicks through expecting more than is there.
+ */
+export interface SideProject {
+  name: string;
+  tagline: string;
+  techStack: string[];
+  href: string;
+  live?: string;
+  note?: string;
+}
+
+export const sideProjects: SideProject[] = [
+  {
+    name: "Obsessed",
+    tagline:
+      "Mobile-first gym tracker — offline-first logging, volume-weighted muscle heatmap, bilingual exercise library.",
+    techStack: ["Vue 3", "Firebase", "Tailwind CSS 4", "Vitest", "GitHub Actions"],
+    href: "https://github.com/vladkvlchk/Obsessed",
+    live: "https://obsessed-a405c.web.app",
+  },
+  {
+    name: "A-port",
+    tagline:
+      "Knowledge marketplace for AI agents — pgvector semantic search, payment webhooks, dispute arbitration, SSE event bus, CLI.",
+    techStack: ["Next.js", "Supabase", "pgvector", "Solidity"],
+    href: "https://github.com/vladkvlchk/a-port",
+    live: "https://a-port.vercel.app",
+    note: "Hackathon build. The demo page runs on seeded data.",
+  },
+  {
+    name: "pixel-loaders",
+    tagline:
+      "Twelve iridescent pixel-art loading animations for React in a single dependency-free file. Deliberately not an npm package.",
+    techStack: ["React", "TypeScript", "CSS animations"],
+    href: "https://github.com/vladkvlchk/pixel-loaders",
+  },
+];
