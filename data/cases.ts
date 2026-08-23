@@ -14,6 +14,92 @@ export interface CaseStudy {
 
 export const cases: CaseStudy[] = [
   {
+    slug: "onchain-indexer-zero-eth-calls",
+    title:
+      "Rewriting a chain indexer to zero on-chain reads: from a burned RPC quota to a free public endpoint",
+    summary:
+      "Arkenia's first indexer re-read contract state on every event and exhausted an Alchemy free tier in three days. Rebuilding it around event-sourced projection — deriving state instead of asking for it — took per-event RPC cost to zero and let both mainnet and testnet contours run on the free public Base endpoint.",
+    techStack: [
+      "TypeScript",
+      "Node 20",
+      "viem",
+      "Fastify",
+      "Drizzle ORM",
+      "PostgreSQL",
+      "PGlite",
+      "Vitest",
+      "Solidity",
+      "Base L2",
+      "Clean Architecture",
+      "pm2",
+    ],
+    links: [
+      { label: "Live (testnet)", href: "https://testnet.arkenia.xyz" },
+      { label: "GitHub", href: "https://github.com/vladkvlchk/arkenia" },
+    ],
+    problem:
+      "Arkenia is an onchain fundraising protocol on Base: believers deposit USDC into a refundable pool, the angel deploys capital which mints pro-rata cohort shares, returns are distributed across cohorts, and shares trade on a signature-based premarket. All of that needs an indexer — the chain can answer 'what is this campaign's pool total right now' cheaply, but not 'show me every account's activity across every campaign, ranked by time'. My first indexer worked and was completely wrong architecturally. It treated on-chain events as notifications rather than as data: every event handler called back into the contract to re-read the state it had just been told about. A single Deposited event triggered three recompute functions — recomputeCampaignStats (seven contract reads: creator, token, floor, ceil, totalRaised, returnedAmount, withdrawnAt), recomputeCreatorForCampaign (one more read), and recomputeUserInvestorStats (three aggregate SQL queries with joins over the whole events table) — plus a full Postgres scan of every event for that campaign just to count distinct investors into a Set. Eight eth_calls and a table scan, for one deposit. On top of that, every poll unconditionally called factory.getCampaigns() (an unbounded array read) plus two separate getLogs, and on Base with two-second blocks the 'has the head moved' check is true essentially always, so that fixed cost was paid every single cycle. It ate an Alchemy free tier in three days. My first fix was a one-line commit raising the poll interval from 15s to 60s — which is exactly the shape of fix you write when you have not yet understood the problem.",
+    constraints: [
+      "The running cost had to be zero, not 'small'. This is a self-funded project with two live contours; any design that needed a metered RPC to survive was disqualified.",
+      "It handles real USDC. Users read a number and then sign a transaction against it, so 'cheap' could never mean 'approximately right'.",
+      "The free public Base RPC caps eth_getLogs at a 1000-block range and rate-limits, so the design had to be bounded per request and polite under backoff.",
+      "A crash or redeploy mid-batch must not lose events or double-count them — the indexer runs under pm2 and gets restarted for ordinary reasons.",
+      "The contract's settlement is lazy and path-dependent: RAY fixed-point accumulators, floor division at every step, and an internal jump that skips ahead when a balance zeroes out. Any off-chain derivation has to reproduce it exactly, not approximately.",
+      "Two contours (Base mainnet + Base Sepolia) run from one build selected purely by env, so the fix could not be a per-environment special case.",
+    ],
+    solution:
+      "I inverted the data flow: the indexer no longer asks the chain anything about state, it derives state from the event log. The whole settlement math from CampaignV3.sol is transliterated into a pure TypeScript module (domain/projection.ts) — RAY = 1e27, multiplication always before division, floor everywhere, bigint end to end. Because TypeScript's BigInt division truncates toward zero and every quantity here is non-negative, `a * b / RAY` in TS is the same operation as `a * b / RAY` in Solidity. Grep the whole backend for readContract, multicall, eth_call or simulateContract and you get zero matches: the RPC surface collapsed to getBlockNumber for the head, getLogs for events, and getBlock for timestamps (deduped, fetched ten at a time, memoized in a Map that clears past 50k entries). Correctness then had to be bought back somewhere else. Recompute-from-source had been idempotent for free — replay any event and you get the same answer, because you re-read rather than accumulate. A projection accumulates deltas, so exactly-once delivery becomes mandatory rather than nice to have. That is a chain_events journal with a primary key of (chain_id, tx_hash, log_index) and an insertEventOnce that does onConflictDoNothing().returning() and gates application on whether a row was actually inserted. The whole batch — every event, every projection write, and the block cursor — commits inside a single Postgres transaction, so a process that dies mid-batch rolls back all three and refetches the identical range cleanly on restart. Two further passes trimmed what was left: one multi-address getLogs across [factory, ...knownCampaigns] instead of two separate calls, and a poll interval of 15 seconds. Both contours now run on https://mainnet.base.org and https://sepolia.base.org, and the keyed Alchemy endpoint was deleted from the config rather than downgraded.",
+    decisions: [
+      {
+        title: "Derive state from events; never read contract state",
+        rationale:
+          "This is the whole case study in one line. An indexer that calls the contract is a cache with extra steps: it pays RPC to learn something the event log already told it, and its cost scales with events multiplied by the recompute fan-out rather than with events alone. Going from eight eth_calls per deposit to zero is not an optimisation, it is a different architecture — the old cost curve had a multiplier on it that no amount of tuning removes. The rule I use now: if an event handler makes a network call to the same chain that produced the event, the event schema is wrong or the projection is missing. Fix that, not the poll interval.",
+      },
+      {
+        title: "The price of 'derive, don't ask' is a bit-exact transliteration",
+        rationale:
+          "Zero eth_calls is not free — you have just taken on the obligation to reimplement the contract's arithmetic in another language with another integer type, and to be wrong nowhere. That is why domain/projection.ts is a line-for-line mirror of CampaignV3.sol rather than an idiomatic TypeScript rewrite: same RAY constant, same operation order, same floor at each step, same `if (conv !== 0n)` guard so sub-unit conversions leave the balance untouched exactly as they do on-chain. I want to be precise about the direction of causation here, because it is the part people get backwards: the bit-exactness is not pedantry that happens to live next to the cost saving, it is what the cost saving is made of. Give up exactness and you are back to reading the contract to check yourself, which is the architecture you just left.",
+      },
+      {
+        title: "Design the event schema for the indexer, not only for the explorer",
+        rationale:
+          "Two events in CampaignV3 carry fields that exist purely so the projection is possible. Withdrawn emits fractionRay — the already-computed floor of amount * RAY / pool — because reproducing it off-chain would require knowing the pool total at that exact instant, before the withdrawal reduced it, which the event log does not otherwise reveal. Settled emits uptoCohort because the contract has an internal shortcut: when a user's balance zeroes out mid-settlement it jumps their checkpoint straight to the current cohort rather than the requested one, and that jump is not derivable from outside. The general principle: an event should carry whatever the outside world cannot recompute. The counterexample sits in the same contract — Claimed does not say which cohort ids were passed to claim(uint256[]), so the projector has to realise and resync every share row the user holds, a superset of what the contract actually did. It is provably safe because it preserves the claimable total, but it is more work than necessary, and the root cause is an event that under-specifies.",
+      },
+      {
+        title: "Recompute is idempotent for free; a projection is not, so exactly-once became mandatory",
+        rationale:
+          "This is the trade nobody mentions when they tell you to stop calling the contract. The naive recompute design has one genuine virtue: it is trivially replay-safe. Re-process the same event twice and the answer is identical, because each handler re-reads the world rather than adding to it. A projection accumulates, so a duplicate event is a silent corruption. So the journal is not defensive plumbing bolted on afterwards, it is the thing that makes the cheap architecture legal: chain_events with a primary key of (chain_id, tx_hash, log_index), insertEventOnce doing onConflictDoNothing().returning(), and application gated on whether a row was truly inserted. Stated as a rule: recompute is expensive but forgiving, projection is cheap but demands exactly-once discipline. Choose the second only if you are willing to build the discipline.",
+      },
+      {
+        title: "One transaction per batch — events, projections, and the cursor together",
+        rationale:
+          "The old loop advanced its cursor with a separate write after processing finished, with no transaction around any of it. A crash between the two left the world in a state that was neither before nor after. In the rewrite, the entire batch runs inside a single Postgres transaction that also writes the cursor, so the three things that must agree — what happened, what we derived from it, and how far we have read — can never disagree. It also makes restart behaviour boring in the best sense: a killed process rolls back, the next start refetches the identical range, and the journal absorbs anything that did survive. Running under pm2 with routine restarts, boring is the whole point.",
+      },
+      {
+        title: "One multi-address getLogs, plus a second pass only when it is actually needed",
+        rationale:
+          "The old indexer made two getLogs per poll — factory events, then campaign events — because they were conceptually two things. They are not: eth_getLogs takes an address array, so [factory, ...knownCampaigns] with a heterogeneous event ABI fetches both in one request. The subtlety that makes this correct is easy to miss. A campaign created inside the range being fetched was not in the known-address list when the request was built, so its own same-range events are missed. The fix is a second getLogs restricted to just those fresh clone addresses, which fires only on the rare range that contains a creation, with the merged result deduped by (txHash, logIndex) and replayed in (blockNumber, logIndex) order. Average cost is one call per poll instead of two; worst case is unchanged.",
+      },
+      {
+        title: "Poll interval dominates cost, so decide what genuinely needs to be fresh",
+        rationale:
+          "Once per-event reads were gone, almost the entire remaining bill was a function of how often the loop runs — the config comment records ~138M compute units a month at a 3s interval. Dropping to 15s combined with the getLogs halving is a full order of magnitude. That is only defensible because of what the indexer is actually responsible for: history, activity feeds, cross-campaign aggregation, the order book. A user's own position does not come from here at all, so nobody is waiting fifteen seconds to see their own money move. Fifteen seconds of staleness on 'what happened across the protocol' is invisible; fifteen seconds on 'did my deposit land' would be unacceptable — and the split means I never have to make that trade.",
+      },
+      {
+        title: "Push point reads to the browser, keep aggregation on the server",
+        rationale:
+          "The frontend reads live figures — pool total, cohort ledger, your position and claimable — straight from the contract via wagmi, never from the API, so they update the instant a transaction confirms. That looks like duplicated effort until you look at who pays for it: those are cheap point reads issued by each viewer's browser against a public endpoint, so the cost is distributed across users and is zero to me, while remaining fresher than any polling interval could be. The server-side indexer then only owns what the chain answers badly — everything historical, cross-account or cross-campaign. Two sources of truth for the same protocol is normally a smell; here it is a deliberate split along the axis of what each side is good at, and it is also why the app degrades to direct chain reads instead of dying when the backend is down.",
+      },
+      {
+        title: "What the approach still owes, and why I am naming it rather than implying otherwise",
+        rationale:
+          "The architecture is right and the numbers are real, but two gaps are open and tracked rather than quietly hoped away. First, reorg safety is confirmation lag only — five blocks on testnet, eight on mainnet — with no block hash stored and no automatic unwind, so a deeper reorg corrupts the projection until a manual reindex. The fix is nearly free and that is what makes it embarrassing to have skipped: getLogs already returns blockHash on every log and I was discarding it, so storing it costs zero additional requests, and comparing the last indexed block's hash once per poll costs one cheap call. Second, the bit-exactness is a careful transliteration verified against hand-computed scenarios, not an automated proof — there is no differential test against a deployed contract, and the drift clamps in the projection currently log a warning rather than raising an alarm. The reconciliation job I designed for it samples accounts on a rotating cursor and compares against refundableOf, pendingRewardOf and cohortSharesOf through Multicall3, which lands at roughly seventy extra requests a day against an existing eleven thousand — under one percent, so it stays inside the same zero-cost envelope the rewrite bought. An architecture is worth writing about when you can also say precisely what it has not yet earned.",
+      },
+    ],
+    outcome:
+      "Per-event RPC cost went from eight eth_calls to zero, verified rather than asserted: grep the backend for readContract, multicall, eth_call or simulateContract and there are no matches. Per-poll fixed cost went from four requests (getBlockNumber, an unbounded getCampaigns, and two getLogs) to two, and the poll interval went from 3s to 15s, which the config comment prices at roughly a tenfold reduction. The practical result is not a cheaper bill but the absence of one: the keyed Alchemy endpoint was removed from both contour configs rather than downgraded, and mainnet and testnet now run on the free public Base RPC, with a note in the env template that a keyed provider is only worth it at real scale. Along the way the backend picked up the things the first version had no room for — Clean Architecture with eight ports so the whole HTTP surface can be constructed by hand in tests, every uint256 stored as numeric(78,0) mapped to bigint so money never touches a float (the old indexer summed PnL in JavaScript numbers), and 38 tests running against an in-process PGlite database with the real committed migrations, no Postgres and no network, gating every merge in CI. The lesson I keep returning to is about the shape of the first fix. Raising the poll interval from 15s to 60s was a one-line commit that made the graph go down and taught me nothing; it treated a multiplier as if it were a constant. The question worth asking of any indexer is not how often it polls but whether it is asking the chain to tell it something the chain has already told it.",
+  },
+  {
     slug: "ascii-video-portfolio-background",
     title:
       "Engineering an ASCII video background: from MP4 to canvas at 79 KB gzipped",
@@ -30,7 +116,7 @@ export const cases: CaseStudy[] = [
       "MutationObserver",
       "Tailwind CSS 4",
     ],
-    links: [{ label: "Live", href: "/" }],
+    links: [{ label: "Running on the home page", href: "/" }],
     problem:
       "I wanted ambient motion in the background of my portfolio home page — something memorable but not heavy. The obvious option was a looping <video> tag, but that ships a multi-megabyte payload, decodes through the browser's media stack with its own paint and compositor cost, refuses to theme with the rest of the page, and aesthetically clashes with the deliberately minimal monospace tone of a developer portfolio. I wanted an ASCII rendition of a generated clip — visually distinct, type-coherent with the surrounding copy, and deliberately small as a file artifact. The challenge: encode 240 frames of motion as text data, paint them into a canvas without dropping frames or burning CPU, and integrate the result as background art that respects theme, scroll, idle state, viewport size, and Retina pixel density.",
     constraints: [
@@ -91,7 +177,7 @@ export const cases: CaseStudy[] = [
       },
     ],
     outcome:
-      "410 KB JSON / 79 KB gzipped on the wire, decoded once into ~1 MB of strings client-side and never re-allocated. Paint cost is ~3-4 ms per frame at 24 fps on a 1280x720 effective canvas, with the loop yielding ~98% idle between renders. Lighthouse scores did not move — no LCP delay (the canvas waits for idle), no CLS (it is aria-hidden, fixed-position, outside flow). Same payload and same renderer drive both the corner widget on /  and the full-screen preview at /ascii. The biggest lesson was the right-edge fillText cropping: a reminder that drawing primitives in Canvas 2D are sharper instruments than they look, and that the right time to verify pixel-level alignment is before you ship — not after the user with a generated source clip points at the missing sparkle in the bottom-right corner.",
+      "410 KB JSON / 79 KB gzipped on the wire, decoded once into ~1 MB of strings client-side and never re-allocated. Paint cost is ~3-4 ms per frame at 24 fps on a 1280x720 effective canvas, with the loop yielding ~98% idle between renders. Lighthouse scores did not move — no LCP delay (the canvas waits for idle), no CLS (it is aria-hidden, fixed-position, outside flow). It is running behind this page right now. The biggest lesson was the right-edge fillText cropping: a reminder that drawing primitives in Canvas 2D are sharper instruments than they look, and that the right time to verify pixel-level alignment is before you ship — not after the user with a generated source clip points at the missing sparkle in the bottom-right corner.",
   },
   {
     slug: "hyperliquid-asset-router",
@@ -146,52 +232,6 @@ export const cases: CaseStudy[] = [
     ],
     outcome:
       "The router handles any token pair available on Hyperliquid spot, automatically finding routes through up to 3 hops. The agent wallet flow reduced friction significantly — users sign once and can execute unlimited trades without popups. Price estimates update in real-time from live orderbook data, and the UI warns about low liquidity or stale data. The architecture cleanly separates concerns: routing logic, exchange API, signing, and UI state are all independent modules. The project deepened my understanding of exchange-specific signing schemes and the tradeoffs in DEX routing.",
-  },
-  {
-    slug: "web3-chat",
-    title: "Building a decentralized chat to learn Web3 from the ground up",
-    summary:
-      "Built a full-stack on-chain messaging app on Ethereum Sepolia — from Solidity smart contract to a polished Next.js frontend with wallet connection, real-time event subscriptions, and a server-side faucet.",
-    techStack: ["Next.js", "TypeScript", "Wagmi", "Viem", "RainbowKit", "Solidity", "Hardhat", "Tailwind CSS"],
-    links: [
-      { label: "GitHub", href: "https://github.com/vladkvlchk/web3-chat" },
-      { label: "Live demo", href: "https://web3-chat-tawny.vercel.app" },
-    ],
-    image: { light: "/web3-chat_preview_light.png", dark: "/web3-chat_preview_dark.png" },
-    problem:
-      "I wanted to build Web3 applications seriously, not just read about them. Most tutorials stop at connecting a wallet and calling a single contract method. I needed to go through the full cycle — writing and deploying a smart contract, handling transactions and confirmations on the frontend, managing wallet state, and structuring a codebase that could grow into a larger dapp. The goal was to pick a deliberately simple product idea (a chat room) so the focus stayed on the Web3 tooling and architecture rather than business logic.",
-    constraints: [
-      "The product had to be simple enough to finish quickly, but the architecture had to be realistic — not a throwaway demo.",
-      "All messages had to live on-chain. No database, no centralized backend for chat data.",
-      "The app had to work for users with zero ETH in their wallet, so a faucet was necessary.",
-      "The frontend had to feel like a real product, not a blockchain experiment with raw transaction hashes.",
-    ],
-    solution:
-      "I wrote a MessageBoard smart contract in Solidity that stores messages (sender address, text, timestamp) on-chain and emits events for real-time updates. I deployed it to Sepolia via Hardhat. On the frontend, I used Next.js 15 with wagmi and viem for all blockchain interactions — reading messages, writing transactions, and subscribing to NewMessage events. RainbowKit handled the wallet connection UX. I built a server-side faucet as a Next.js API route that uses a private key to send test ETH to users, keeping the key secure on the server. The UI was built with shadcn/ui components, Tailwind CSS, and full dark mode support.",
-    decisions: [
-      {
-        title: "Wagmi + viem over ethers.js",
-        rationale:
-          "Wagmi provides React hooks designed specifically for wallet and contract interactions — useReadContract, useWriteContract, useWatchContractEvent. Combined with viem as the transport layer, this gave me type-safe contract calls and better bundle size than ethers.js. I still used ethers on the server for the faucet where React hooks are not available.",
-      },
-      {
-        title: "On-chain event subscriptions for real-time UX",
-        rationale:
-          "Instead of polling the contract for new messages, I used useWatchContractEvent to listen to the NewMessage event. This gave near-real-time updates without unnecessary RPC calls and taught me how event-driven architecture works on Ethereum.",
-      },
-      {
-        title: "Atomic component structure",
-        rationale:
-          "I organized components into atoms, forms, widgets, and providers. Even for a small app, this separation made the codebase navigable and established patterns I can reuse in larger dapps — especially the provider composition pattern for wagmi, RainbowKit, and React Query.",
-      },
-      {
-        title: "Server-side faucet",
-        rationale:
-          "Exposing a private key on the client is not an option. The faucet runs as a Next.js API route that holds the key in an environment variable and sends small amounts of Sepolia ETH. This was a practical lesson in keeping secrets server-side in a Web3 context.",
-      },
-    ],
-    outcome:
-      "The app is live on Vercel and functional on Sepolia. I came out of this project confident with the full Web3 frontend stack: wagmi for contract hooks, viem for low-level calls, RainbowKit for wallet UX, and Hardhat for contract development and deployment. The codebase is structured to scale — adding new contract interactions or screens is a matter of writing a new hook and composing existing providers. The project directly informed the architecture of the larger dapp I am building now.",
   },
 ];
 
