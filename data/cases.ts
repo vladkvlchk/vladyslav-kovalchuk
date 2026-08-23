@@ -278,14 +278,6 @@ export interface SideProject {
 
 export const sideProjects: SideProject[] = [
   {
-    name: "Obsessed",
-    tagline:
-      "Mobile-first gym tracker — offline-first logging, volume-weighted muscle heatmap, bilingual exercise library.",
-    techStack: ["Vue 3", "Firebase", "Tailwind CSS 4", "Vitest", "GitHub Actions"],
-    href: "https://github.com/vladkvlchk/Obsessed",
-    live: "https://obsessed-a405c.web.app",
-  },
-  {
     name: "A-port",
     tagline:
       "Knowledge marketplace for AI agents — pgvector semantic search, payment webhooks, dispute arbitration, SSE event bus, CLI.",
