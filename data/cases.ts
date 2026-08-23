@@ -14,6 +14,182 @@ export interface CaseStudy {
 
 export const cases: CaseStudy[] = [
   {
+    slug: "trading-ui-irreversible-actions",
+    title:
+      "Building a trading interface for actions that cannot be undone",
+    summary:
+      "A spot trading UI where every button press spends real money and nothing can be rolled back. Modelling the whole flow as an explicit state machine — including the state where hop one succeeded and hop two failed — turned a class of impossible-to-debug UI bugs into transitions I could name and render.",
+    techStack: [
+      "React 19",
+      "TypeScript",
+      "Next.js",
+      "useReducer",
+      "Discriminated unions",
+      "Wagmi",
+      "Viem",
+      "Privy",
+      "Tailwind CSS",
+    ],
+    links: [
+      { label: "Live demo", href: "https://hyperliquid-assets-router.vercel.app" },
+      { label: "GitHub", href: "https://github.com/vladkvlchk/hyperliquid-assets-router" },
+    ],
+    image: "/hyperliquid-dex.png",
+    problem:
+      "This is the same project as the Hyperliquid router case below, seen from the interface side. The routing and signing problem was 'can a trade execute at all'. This one is 'can a person be trusted to press this button', and it is the harder half. A trading UI breaks the assumption most React interfaces are built on: that the user can undo. There is no undo here. A filled order is filled, and a multi-hop swap that dies between hops leaves the user holding an intermediary token they never wanted. On top of that, every number on screen is an estimate derived from an orderbook that was accurate when it was fetched and may not be now, and the user reads that number and then authorises a trade against it. The first version had the shape every tutorial teaches — a handful of useState booleans for isLoading, isExecuting, error, result. Within a day it could show a success panel while a request was still in flight, and it had no way at all to represent 'two of three hops completed', because that state had never been named. The bug was not in the logic. The bug was that the state space allowed combinations that cannot exist.",
+    constraints: [
+      "Every action costs real money and none of them can be reversed, so an ambiguous UI state is a financial bug, not a cosmetic one.",
+      "Prices come from a live orderbook and go stale between fetch and execute — the interface must never present a stale estimate as if it were a quote.",
+      "Multi-hop trades execute as separate sequential orders, so partial failure is a normal outcome and not an exception.",
+      "Users arrive in one of several unready states — no wallet, wrong chain, no trading agent approved, market data still loading — and each needs a different next action, not a greyed-out button.",
+      "The exchange rejects orders under $10 and requires size rounded to each pair's decimal precision, so validation had to happen before the user commits, not as a server error afterwards.",
+    ],
+    solution:
+      "The whole flow is one reducer over a discriminated union of eight states: idle, discovering, route_found, no_route, error, executing, executed, execution_error. Each state carries exactly the data that state can have — executing carries the route and an optional currentHop, executed carries the result, no_route carries the two tokens that failed to connect — so the render path reads state.status and gets back a payload that is guaranteed to exist. There is no isLoading boolean anywhere and no way to be executing and executed at once. Multi-hop execution reports progress by dispatching HOP_PROGRESS as each hop confirms, and the result type distinguishes completed from partial: partial carries the list of hops that did succeed plus the one that failed, which is what lets the UI tell a user exactly which token they are now holding instead of showing a generic failure. The route estimate walks real orderbook levels rather than multiplying by a mid price — filling against bids or asks in sequence, volume-weighting the average, and extrapolating at the worst level when the book runs thin — and the pathfinder attaches structured warnings (stale_data, low_liquidity, high_slippage, long_route) with an info/warn/error severity that the banner renders directly. The action button is not one button with a disabled prop: it is a precondition ladder that returns a different control for each unready state, so a user who cannot trade is always told what to do next.",
+    decisions: [
+      {
+        title: "A discriminated union, so impossible states cannot be rendered",
+        rationale:
+          "Four independent booleans describe sixteen combinations, and in a trading UI perhaps six of them are real. The rest are bugs waiting for a slow network. Replacing them with a union of eight named states does two things at once. It deletes the invalid combinations at the type level — there is no value of RouteState that is both executing and executed, so no render path has to defend against it. And it forces every state to be named before it can be rendered, which is how 'two of three hops completed' got discovered: not in production, but while enumerating the union and finding I had no name for it. The reducer has no conditional logic at all, just a switch mapping each action to the state it produces, which means the entire legal transition graph is readable in one screen.",
+      },
+      {
+        title: "Partial failure is a first-class result, not an error",
+        rationale:
+          "A three-hop swap is three separate orders. If the second fails, the first has already filled and the user is holding an intermediary token — USDC or HYPE — that they never asked for. Treating that as 'trade failed' is actively harmful: it tells the user nothing happened when in fact their balance has changed. So the multi-hop result type has three outcomes rather than two, and partial carries completedHops plus the failed one. The UI renders 'Partial Execution — 2 of 3 hops completed' with the specific hops listed, so the user can see what they now hold and decide what to do about it. This is the clearest example I have of a state that only exists because the domain is irreversible, and it would never have appeared from a boolean-shaped design.",
+      },
+      {
+        title: "Chain hops on filled amounts, never on estimates",
+        rationale:
+          "The obvious way to run hop two is to feed it the amount hop one was predicted to produce. That is wrong every time, because the estimate came from an orderbook snapshot and the fill happened against the live book. The executor reads the actual totalSz and avgPx off each confirmed order and computes the next hop's input from those. It is a small change and it is the difference between a router that works on paper and one that survives a moving market. The same instinct shows up in size rounding: sizes are floored to the pair's decimal precision rather than rounded, because rounding up produces an order for slightly more than the user holds, which the exchange rejects at the worst possible moment.",
+      },
+      {
+        title: "Estimates walk the book, and say so when they cannot be trusted",
+        rationale:
+          "Quoting mid price times amount is the standard shortcut and it lies as soon as the order is bigger than the top level. The estimator fills sequentially through bids or asks, volume-weights the result, and when the book has less depth than the order it extrapolates at the worst available level — a deliberately pessimistic number, because on this side of the trade an optimistic estimate is the one that hurts. What matters as much is what the interface admits. Route discovery emits structured warnings with a severity, including a stale_data warning computed from the orderbook's own timestamp that tells the user how many seconds old the quote is. The estimator also carries a comment naming what it does not model — the market impact of the user's own order. An estimate presented without its uncertainty is a quote, and this is not allowed to be a quote.",
+      },
+      {
+        title: "The action button is a precondition ladder, not a disabled state",
+        rationale:
+          "A user can be blocked from trading for five different reasons: no wallet connected, connected to the wrong chain, no trading agent approved, market data still loading, or an incomplete order form. The lazy version is one button with disabled and a tooltip. Instead the component returns a different control for each rung — Connect Wallet, Switch to Arbitrum, Approve Trading Agent — so the blocked state always doubles as the fix. Only when every precondition is satisfied does the real execute button appear, labelled with what it will actually do, including the hop count for a multi-hop route. A disabled button tells the user they are stuck; a ladder tells them what to press.",
+      },
+      {
+        title: "Where this connects to the rest of my thinking",
+        rationale:
+          "Two things here are the same lesson I keep arriving at from different directions. The first is that a race condition in a UI is almost always a state-modelling failure rather than a timing failure — I wrote about that separately in 'Your state updates are lying to you', and this project is where the argument came from. The second is the split between derived and authoritative data, which is exactly the trade I made on the other side of the stack in the indexer case: an estimate and a fill are different kinds of fact, and an interface that renders them identically is lying by omission. What this case still owes is a proper freshness contract — right now staleness is surfaced as a warning, but the estimate is not re-fetched or invalidated automatically when it ages past a threshold, which is the fix I would ship next.",
+      },
+    ],
+    outcome:
+      "Eight named states, one reducer, and no boolean flags anywhere in the execution path. The impossible renders the first version produced — a result panel over an in-flight request, a silent failure that had actually moved the user's balance — are not fixed so much as unrepresentable: there is no value of the state type that expresses them. Partial multi-hop execution reports which hops filled and which token the user is now holding. Estimates walk real orderbook depth and carry their own staleness, so the interface never presents a snapshot as a quote. The broader lesson transferred directly to everything I have built since: when a domain has no undo, the interface's job is not to prevent mistakes with confirmations, it is to make the true state of the system legible at every moment — including the states nobody wants to think about.",
+  },
+  {
+    slug: "ascii-video-portfolio-background",
+    title:
+      "Engineering an ASCII video background: from MP4 to canvas at 79 KB gzipped",
+    summary:
+      "Custom Node + Canvas pipeline that turns a generated 240-frame MP4 into an ambient ASCII animation on the home page — a fraction of the bandwidth of a <video> tag, near-zero idle CPU, and fully theme-aware.",
+    techStack: [
+      "Next.js 16",
+      "TypeScript",
+      "React 19",
+      "FFmpeg",
+      "fluent-ffmpeg",
+      "Canvas 2D",
+      "requestAnimationFrame",
+      "MutationObserver",
+      "Tailwind CSS 4",
+    ],
+    links: [{ label: "Running on the home page", href: "/" }],
+    problem:
+      "I wanted ambient motion in the background of my portfolio home page — something memorable but not heavy. The obvious option was a looping <video> tag, but that ships a multi-megabyte payload, decodes through the browser's media stack with its own paint and compositor cost, refuses to theme with the rest of the page, and aesthetically clashes with the deliberately minimal monospace tone of a developer portfolio. I wanted an ASCII rendition of a generated clip — visually distinct, type-coherent with the surrounding copy, and deliberately small as a file artifact. The challenge: encode 240 frames of motion as text data, paint them into a canvas without dropping frames or burning CPU, and integrate the result as background art that respects theme, scroll, idle state, viewport size, and Retina pixel density.",
+    constraints: [
+      "Bandwidth budget on a portfolio is tight — viewers may bounce in seconds, so every KB on the critical path matters.",
+      "Idle CPU usage must be near zero. This is decorative; it cannot fight the page for resources or burn mobile battery.",
+      "Must look sharp on both Retina and standard displays without shipping per-DPR assets.",
+      "Must track the site's light/dark toggle instantly, with no flash and no remount.",
+      "The source clip carried a Gemini watermark sparkle in the bottom-right that had to disappear without leaving a visible hole in the lily silhouette behind it.",
+      "Cannot block hydration — the animation must not delay the first paint of the actual hero copy.",
+    ],
+    solution:
+      "Two halves. First, a Node script that uses fluent-ffmpeg to pipe the source MP4 through a drawbox filter (to mask the watermark in source pixel space), then a Lanczos downscale to a 120x40 cell grid, then format=gray to emit raw 8-bit luma samples. The script reads those bytes directly — no PNG round-trip — maps them through a 10-step brightness ramp (' .:!ilMW@U+2588'), and packs the output into a JSON blob with runs of three or more spaces inline-RLE-encoded as ~N|. Result: 410 KB raw, 79 KB gzipped on the wire. Second, a client React component fetches that JSON via requestIdleCallback, decodes each row's RLE once into memory, and paints the animation into a transparent canvas. Each glyph is drawn centered in its grid cell via textAlign: center + textBaseline: middle, so the row lands flush against the canvas edges (the natural fillText alternative leaves a ~4% inset gap on the right, which was an early bug that cropped both the watermark area and the lily's right-most tendrils). The animation uses requestAnimationFrame with a delta-time check that throttles to the source fps. A MutationObserver on <html> re-reads currentColor on theme toggle and repaints the active frame in place. Visibilitychange pauses the loop without time drift. On unmount, RAF is cancelled, listeners are removed, and the decoded frames array is zeroed out so V8 can GC the strings.",
+    decisions: [
+      {
+        title: "Canvas + pre-encoded ASCII over an HTML5 <video> tag",
+        rationale:
+          "The same generated clip as an mp4 was ~1.8 MB even after a tight HandBrake pass — over 20 times the wire weight of the ASCII payload, plus a media-decode loop that is not free on lower-end devices. A <video> element cannot theme its content, cannot blend semantically with surrounding monospace type, and its compositor layer permanently promotes a portion of the page out of CPU paint into the GPU compositor, which is great for full-screen playback but wasteful for a 600x340 corner widget. The trade-off is fidelity — ASCII loses color and pixel detail — but for a deliberately stylised piece that is actually a feature. Rule of thumb I now use: full-bleed real-world footage or anything users will pause and seek stays as <video>; short-loop stylistic ambient art with a flat color palette becomes canvas ASCII.",
+      },
+      {
+        title: "fluent-ffmpeg piped to stdout, no PNG round-trip",
+        rationale:
+          "Most ASCII video tutorials extract frames to disk as PNG then re-decode each one to read pixels. That is 240 file writes plus 240 PNG decompressions for no reason. Asking ffmpeg for -f rawvideo -pix_fmt gray gives back exactly what is needed — one 8-bit luma byte per pixel — over a single readable stream. The whole 240-frame extraction takes ~220 ms on this hardware, and the encode/RLE pass takes ~12 ms. For alternative tooling I evaluated: jp2a and ascii-image-converter are excellent for stills but cannot stream video at the resolution I needed; ImageMagick + a custom mapper works but is dramatically slower per frame; pure-JS PNG decoders (pngjs) add a real dependency and round-trip I do not need. fluent-ffmpeg here is just a thin spawn wrapper, and that is the right level of abstraction.",
+      },
+      {
+        title: "Per-glyph fillText, not per-row",
+        rationale:
+          "The natural way to draw an ASCII row is ctx.fillText(rowString, 0, y) — fast, one call per row. The catch is that monospace advance is roughly 0.6 of font size, so the rightmost glyph of a 120-character row lands around 96% of canvas width, not at the edge. Invisible on a centered subject; very visible on a clip where the lily branches and the Gemini watermark hugged the right edge. Switching to textAlign: center + textBaseline: middle and drawing each glyph at the precise center of its grid cell costs ~120x40 = 4,800 fillText calls per frame x 24 fps = ~115k calls/sec, which modern Canvas 2D handles in 3-4 ms per frame with alpha: true. The right-edge alignment is now pixel-perfect. The lesson generalises: font advance metrics will not align to whatever grid you want — if you need a grid, draw a grid.",
+      },
+      {
+        title: "Defer fetch to idle, pause on hidden, drop refs on unmount",
+        rationale:
+          "Loading and decoding a megabyte of strings on hydration is exactly the kind of work that delays first paint of the actual hero copy. The component defers fetch via requestIdleCallback with a 1500 ms timeout, with setTimeout(200) as a Safari fallback. A visibilitychange listener pauses the RAF when the tab is hidden and resets lastFrameTime on return so the animation does not fast-forward through skipped time. On unmount, RAF is cancelled, both listeners are removed, the MutationObserver is disconnected, and the frames array is reassigned to [] so the ~1 MB of decoded string data can be GC'd. None of these by themselves are heroic — they are table stakes for code that lives in a page someone has open in a tab they forgot about.",
+      },
+    ],
+    outcome:
+      "410 KB JSON / 79 KB gzipped on the wire, decoded once into ~1 MB of strings client-side and never re-allocated. Paint cost is ~3-4 ms per frame at 24 fps on a 1280x720 effective canvas, with the loop yielding ~98% idle between renders. Lighthouse scores did not move — no LCP delay (the canvas waits for idle), no CLS (it is aria-hidden, fixed-position, outside flow). It is running behind this page right now. The biggest lesson was the right-edge fillText cropping: a reminder that drawing primitives in Canvas 2D are sharper instruments than they look, and that the right time to verify pixel-level alignment is before you ship — not after the user with a generated source clip points at the missing sparkle in the bottom-right corner.",
+  },
+  {
+    slug: "hyperliquid-asset-router",
+    title: "Building a multi-hop DEX router for Hyperliquid spot trading",
+    summary:
+      "Developed a spot trading interface for Hyperliquid L1 with automatic route discovery, multi-hop execution, and an agent wallet pattern to bypass EIP-712 signing constraints.",
+    techStack: [
+      "Next.js",
+      "TypeScript",
+      "Wagmi",
+      "Viem",
+      "Privy",
+      "Hyperliquid API",
+      "Tailwind CSS",
+    ],
+    links: [
+      { label: "GitHub", href: "https://github.com/vladkvlchk/hyperliquid-assets-router" },
+      { label: "Live demo", href: "https://hyperliquid-assets-router.vercel.app" },
+    ],
+    problem:
+      "Hyperliquid is a high-performance L1 built for derivatives trading, but its spot market lacked a user-friendly interface for swapping between assets. Users had to manually identify trading pairs, calculate routes through intermediary tokens (like USDC), and execute each hop separately. Worse, the exchange's signing scheme required chainId 1337 for trade actions, but browser wallets like MetaMask validate that the signing chainId matches the connected chain — Arbitrum (42161) in this case. Every trade attempt failed at the wallet level before reaching the exchange.",
+    constraints: [
+      "Wallet providers enforce EIP-712 chainId validation — there is no way to sign with chainId 1337 while connected to Arbitrum.",
+      "Multi-hop routes had to execute sequentially, with each hop using the output of the previous one.",
+      "Orderbook data had to be fresh for accurate price estimation, but fetching all pairs on every route search was too expensive.",
+      "The solution had to work without requiring users to switch networks or use a custom wallet.",
+    ],
+    solution:
+      "I implemented Hyperliquid's agent wallet pattern: a locally-generated ephemeral keypair that users approve once via a wallet signature (using chainId 42161, which MetaMask accepts). The agent key then signs all trade actions with chainId 1337 directly — no wallet popup, no chainId conflict. For routing, I built a BFS-based pathfinder that discovers the shortest path between any two tokens within 3 hops. To minimize API calls, the router checks for direct pairs first and only fetches orderbooks for relevant intermediary routes (via USDC or HYPE). Multi-hop trades execute sequentially, with each hop's output feeding into the next. The UI shows real-time price estimates, slippage warnings, and supports both market and limit orders with cancellation.",
+    decisions: [
+      {
+        title: "Agent wallet pattern over network switching",
+        rationale:
+          "Asking users to add a custom network or switch chains breaks the flow and causes confusion. The agent wallet lets users stay on Arbitrum while the agent signs L1 actions in the background. The private key lives in localStorage, and I want to be precise about what that does and does not cost. An agent key cannot withdraw or transfer — its authority is bounded to placing and cancelling orders on the approving account, so the worst case is not theft of funds. The residual risk is real anyway: any XSS on the page can lift the key and trade the victim's balance into a loss, and localStorage offers no protection against a script already running in the origin. That is an accepted trade for a single-origin trading frontend with no third-party scripts, mitigated by scope limits and a visible revoke control rather than by the storage choice. Session-scoped storage or a key that expires would narrow the window further, and that is the next thing I would change.",
+      },
+      {
+        title: "BFS routing over weighted Dijkstra",
+        rationale:
+          "For a 3-hop maximum, BFS finds the shortest path quickly without needing edge weights. A more sophisticated router would weight edges by spread and estimated slippage, but for the current pair set, fewer hops correlates well with lower slippage. This kept the implementation simple and fast.",
+      },
+      {
+        title: "Selective orderbook fetching",
+        rationale:
+          "Initially the router fetched all orderbooks on every search, creating 20+ API requests. I optimized this by checking for a direct pair first (1 request), and only fetching 2-hop routes through common intermediaries if no direct path exists. This reduced average requests from 20+ to 2-4.",
+      },
+      {
+        title: "State machine for trade execution",
+        rationale:
+          "Trade execution has multiple states: discovering, route_found, executing, executed, error. A reducer-based state machine makes transitions explicit and prevents impossible states like showing a result while still executing. It also made adding multi-hop progress tracking straightforward.",
+      },
+    ],
+    outcome:
+      "The router handles any token pair available on Hyperliquid spot, automatically finding routes through up to 3 hops. The agent wallet flow reduced friction significantly — users sign once and can execute unlimited trades without popups. Price estimates update in real-time from live orderbook data, and the UI warns about low liquidity or stale data. The architecture cleanly separates concerns: routing logic, exchange API, signing, and UI state are all independent modules. The project deepened my understanding of exchange-specific signing schemes and the tradeoffs in DEX routing.",
+  },
+  {
     slug: "onchain-indexer-zero-eth-calls",
     title:
       "Rewriting a chain indexer to zero on-chain reads: from a burned RPC quota to a free public endpoint",
@@ -58,12 +234,7 @@ export const cases: CaseStudy[] = [
       {
         title: "The price of 'derive, don't ask' is a bit-exact transliteration",
         rationale:
-          "Zero eth_calls is not free — you have just taken on the obligation to reimplement the contract's arithmetic in another language with another integer type, and to be wrong nowhere. That is why domain/projection.ts is a line-for-line mirror of CampaignV3.sol rather than an idiomatic TypeScript rewrite: same RAY constant, same operation order, same floor at each step, same `if (conv !== 0n)` guard so sub-unit conversions leave the balance untouched exactly as they do on-chain. I want to be precise about the direction of causation here, because it is the part people get backwards: the bit-exactness is not pedantry that happens to live next to the cost saving, it is what the cost saving is made of. Give up exactness and you are back to reading the contract to check yourself, which is the architecture you just left.",
-      },
-      {
-        title: "Design the event schema for the indexer, not only for the explorer",
-        rationale:
-          "Two events in CampaignV3 carry fields that exist purely so the projection is possible. Withdrawn emits fractionRay — the already-computed floor of amount * RAY / pool — because reproducing it off-chain would require knowing the pool total at that exact instant, before the withdrawal reduced it, which the event log does not otherwise reveal. Settled emits uptoCohort because the contract has an internal shortcut: when a user's balance zeroes out mid-settlement it jumps their checkpoint straight to the current cohort rather than the requested one, and that jump is not derivable from outside. The general principle: an event should carry whatever the outside world cannot recompute. The counterexample sits in the same contract — Claimed does not say which cohort ids were passed to claim(uint256[]), so the projector has to realise and resync every share row the user holds, a superset of what the contract actually did. It is provably safe because it preserves the claimable total, but it is more work than necessary, and the root cause is an event that under-specifies.",
+          "Zero eth_calls is not free — you have just taken on the obligation to reimplement the contract's arithmetic in another language with another integer type, and to be wrong nowhere. That is why domain/projection.ts is a line-for-line mirror of CampaignV3.sol rather than an idiomatic TypeScript rewrite: same RAY constant, same operation order, same floor at each step, same `if (conv !== 0n)` guard so sub-unit conversions leave the balance untouched exactly as they do on-chain. The bit-exactness is not pedantry sitting next to the cost saving — it is what the cost saving is made of. Give up exactness and you are back to reading the contract to check yourself, which is the architecture you just left.",
       },
       {
         title: "Recompute is idempotent for free; a projection is not, so exactly-once became mandatory",
@@ -71,24 +242,9 @@ export const cases: CaseStudy[] = [
           "This is the trade nobody mentions when they tell you to stop calling the contract. The naive recompute design has one genuine virtue: it is trivially replay-safe. Re-process the same event twice and the answer is identical, because each handler re-reads the world rather than adding to it. A projection accumulates, so a duplicate event is a silent corruption. So the journal is not defensive plumbing bolted on afterwards, it is the thing that makes the cheap architecture legal: chain_events with a primary key of (chain_id, tx_hash, log_index), insertEventOnce doing onConflictDoNothing().returning(), and application gated on whether a row was truly inserted. Stated as a rule: recompute is expensive but forgiving, projection is cheap but demands exactly-once discipline. Choose the second only if you are willing to build the discipline.",
       },
       {
-        title: "One transaction per batch — events, projections, and the cursor together",
+        title: "Two sources of truth on purpose — so the UI outlives its own backend",
         rationale:
-          "The old loop advanced its cursor with a separate write after processing finished, with no transaction around any of it. A crash between the two left the world in a state that was neither before nor after. In the rewrite, the entire batch runs inside a single Postgres transaction that also writes the cursor, so the three things that must agree — what happened, what we derived from it, and how far we have read — can never disagree. It also makes restart behaviour boring in the best sense: a killed process rolls back, the next start refetches the identical range, and the journal absorbs anything that did survive. Running under pm2 with routine restarts, boring is the whole point.",
-      },
-      {
-        title: "One multi-address getLogs, plus a second pass only when it is actually needed",
-        rationale:
-          "The old indexer made two getLogs per poll — factory events, then campaign events — because they were conceptually two things. They are not: eth_getLogs takes an address array, so [factory, ...knownCampaigns] with a heterogeneous event ABI fetches both in one request. The subtlety that makes this correct is easy to miss. A campaign created inside the range being fetched was not in the known-address list when the request was built, so its own same-range events are missed. The fix is a second getLogs restricted to just those fresh clone addresses, which fires only on the rare range that contains a creation, with the merged result deduped by (txHash, logIndex) and replayed in (blockNumber, logIndex) order. Average cost is one call per poll instead of two; worst case is unchanged.",
-      },
-      {
-        title: "Poll interval dominates cost, so decide what genuinely needs to be fresh",
-        rationale:
-          "Once per-event reads were gone, almost the entire remaining bill was a function of how often the loop runs — the config comment records ~138M compute units a month at a 3s interval. Dropping to 15s combined with the getLogs halving is a full order of magnitude. That is only defensible because of what the indexer is actually responsible for: history, activity feeds, cross-campaign aggregation, the order book. A user's own position does not come from here at all, so nobody is waiting fifteen seconds to see their own money move. Fifteen seconds of staleness on 'what happened across the protocol' is invisible; fifteen seconds on 'did my deposit land' would be unacceptable — and the split means I never have to make that trade.",
-      },
-      {
-        title: "Push point reads to the browser, keep aggregation on the server",
-        rationale:
-          "The frontend reads live figures — pool total, cohort ledger, your position and claimable — straight from the contract via wagmi, never from the API, so they update the instant a transaction confirms. That looks like duplicated effort until you look at who pays for it: those are cheap point reads issued by each viewer's browser against a public endpoint, so the cost is distributed across users and is zero to me, while remaining fresher than any polling interval could be. The server-side indexer then only owns what the chain answers badly — everything historical, cross-account or cross-campaign. Two sources of truth for the same protocol is normally a smell; here it is a deliberate split along the axis of what each side is good at, and it is also why the app degrades to direct chain reads instead of dying when the backend is down.",
+          "The frontend reads live figures — pool total, cohort ledger, your position and claimable — straight from the contract via wagmi, never from the API. The indexer owns only what the chain answers badly: history, activity feeds, cross-account aggregation. Two sources of truth for one protocol is normally a smell. Here it is a split along the axis of what each side is actually good at, and it buys three things at once. Point reads are issued by each viewer's own browser against a public endpoint, so that cost is distributed across users and is zero to me. They are fresher than any polling interval, because they resolve the instant a transaction confirms. And when the backend is down, the parts of the app that touch a user's money keep working — the activity feed degrades, the balance does not. Deciding which data may go stale is a frontend architecture decision, not a backend one, and it is the reason a fifteen-second poll interval was safe to ship.",
       },
       {
         title: "What the approach still owes, and why I am naming it rather than implying otherwise",
@@ -98,140 +254,6 @@ export const cases: CaseStudy[] = [
     ],
     outcome:
       "Per-event RPC cost went from eight eth_calls to zero, verified rather than asserted: grep the backend for readContract, multicall, eth_call or simulateContract and there are no matches. Per-poll fixed cost went from four requests (getBlockNumber, an unbounded getCampaigns, and two getLogs) to two, and the poll interval went from 3s to 15s, which the config comment prices at roughly a tenfold reduction. The practical result is not a cheaper bill but the absence of one: the keyed Alchemy endpoint was removed from both contour configs rather than downgraded, and mainnet and testnet now run on the free public Base RPC, with a note in the env template that a keyed provider is only worth it at real scale. Along the way the backend picked up the things the first version had no room for — Clean Architecture with eight ports so the whole HTTP surface can be constructed by hand in tests, every uint256 stored as numeric(78,0) mapped to bigint so money never touches a float (the old indexer summed PnL in JavaScript numbers), and 38 tests running against an in-process PGlite database with the real committed migrations, no Postgres and no network, gating every merge in CI. The lesson I keep returning to is about the shape of the first fix. Raising the poll interval from 15s to 60s was a one-line commit that made the graph go down and taught me nothing; it treated a multiplier as if it were a constant. The question worth asking of any indexer is not how often it polls but whether it is asking the chain to tell it something the chain has already told it.",
-  },
-  {
-    slug: "ascii-video-portfolio-background",
-    title:
-      "Engineering an ASCII video background: from MP4 to canvas at 79 KB gzipped",
-    summary:
-      "Custom Node + Canvas pipeline that turns a generated 240-frame MP4 into an ambient ASCII animation on the home page — a fraction of the bandwidth of a <video> tag, near-zero idle CPU, and fully theme-aware.",
-    techStack: [
-      "Next.js 16",
-      "TypeScript",
-      "React 19",
-      "FFmpeg",
-      "fluent-ffmpeg",
-      "Canvas 2D",
-      "requestAnimationFrame",
-      "MutationObserver",
-      "Tailwind CSS 4",
-    ],
-    links: [{ label: "Running on the home page", href: "/" }],
-    problem:
-      "I wanted ambient motion in the background of my portfolio home page — something memorable but not heavy. The obvious option was a looping <video> tag, but that ships a multi-megabyte payload, decodes through the browser's media stack with its own paint and compositor cost, refuses to theme with the rest of the page, and aesthetically clashes with the deliberately minimal monospace tone of a developer portfolio. I wanted an ASCII rendition of a generated clip — visually distinct, type-coherent with the surrounding copy, and deliberately small as a file artifact. The challenge: encode 240 frames of motion as text data, paint them into a canvas without dropping frames or burning CPU, and integrate the result as background art that respects theme, scroll, idle state, viewport size, and Retina pixel density.",
-    constraints: [
-      "Bandwidth budget on a portfolio is tight — viewers may bounce in seconds, so every KB on the critical path matters.",
-      "Idle CPU usage must be near zero. This is decorative; it cannot fight the page for resources or burn mobile battery.",
-      "Must look sharp on both Retina and standard displays without shipping per-DPR assets.",
-      "Must track the site's light/dark toggle instantly, with no flash and no remount.",
-      "The source clip carried a Gemini watermark sparkle in the bottom-right that had to disappear without leaving a visible hole in the lily silhouette behind it.",
-      "Cannot block hydration — the animation must not delay the first paint of the actual hero copy.",
-    ],
-    solution:
-      "Two halves. First, a Node script that uses fluent-ffmpeg to pipe the source MP4 through a drawbox filter (to mask the watermark in source pixel space), then a Lanczos downscale to a 120x40 cell grid, then format=gray to emit raw 8-bit luma samples. The script reads those bytes directly — no PNG round-trip — maps them through a 10-step brightness ramp (' .:!ilMW@U+2588'), and packs the output into a JSON blob with runs of three or more spaces inline-RLE-encoded as ~N|. Result: 410 KB raw, 79 KB gzipped on the wire. Second, a client React component fetches that JSON via requestIdleCallback, decodes each row's RLE once into memory, and paints the animation into a transparent canvas. Each glyph is drawn centered in its grid cell via textAlign: center + textBaseline: middle, so the row lands flush against the canvas edges (the natural fillText alternative leaves a ~4% inset gap on the right, which was an early bug that cropped both the watermark area and the lily's right-most tendrils). The animation uses requestAnimationFrame with a delta-time check that throttles to the source fps. A MutationObserver on <html> re-reads currentColor on theme toggle and repaints the active frame in place. Visibilitychange pauses the loop without time drift. On unmount, RAF is cancelled, listeners are removed, and the decoded frames array is zeroed out so V8 can GC the strings.",
-    decisions: [
-      {
-        title: "Canvas + pre-encoded ASCII over an HTML5 <video> tag",
-        rationale:
-          "The same generated clip as an mp4 was ~1.8 MB even after a tight HandBrake pass — over 20 times the wire weight of the ASCII payload, plus a media-decode loop that is not free on lower-end devices. A <video> element cannot theme its content, cannot blend semantically with surrounding monospace type, and its compositor layer permanently promotes a portion of the page out of CPU paint into the GPU compositor, which is great for full-screen playback but wasteful for a 600x340 corner widget. The trade-off is fidelity — ASCII loses color and pixel detail — but for a deliberately stylised piece that is actually a feature. Rule of thumb I now use: full-bleed real-world footage or anything users will pause and seek stays as <video>; short-loop stylistic ambient art with a flat color palette becomes canvas ASCII.",
-      },
-      {
-        title: "fluent-ffmpeg piped to stdout, no PNG round-trip",
-        rationale:
-          "Most ASCII video tutorials extract frames to disk as PNG then re-decode each one to read pixels. That is 240 file writes plus 240 PNG decompressions for no reason. Asking ffmpeg for -f rawvideo -pix_fmt gray gives back exactly what is needed — one 8-bit luma byte per pixel — over a single readable stream. The whole 240-frame extraction takes ~220 ms on this hardware, and the encode/RLE pass takes ~12 ms. For alternative tooling I evaluated: jp2a and ascii-image-converter are excellent for stills but cannot stream video at the resolution I needed; ImageMagick + a custom mapper works but is dramatically slower per frame; pure-JS PNG decoders (pngjs) add a real dependency and round-trip I do not need. fluent-ffmpeg here is just a thin spawn wrapper, and that is the right level of abstraction.",
-      },
-      {
-        title: "Brightness ramp design: sparse middle, dense peaks, monospace-friendly glyphs",
-        rationale:
-          "Classic Bradford ramps run 70 characters from black to white. At a 10 px-per-cell downscale that resolution is wasted — too many glyph candidates with too little luma difference, which reads as noise rather than gradient. I picked a 10-step ramp: a true space for black, then .:!il for edges and medium tones (vertical-emphasis glyphs that visually read as ink strokes following the petal lines), then MW@ for solid bright fills, then U+2588 FULL BLOCK for the peaks. Vertical-emphasis glyphs on the edges follow the lily's bloom lines; the full block punctuates the brightest pixels without a hash sign, which always reads as code, not as art. ~ and | are intentionally absent from the ramp so they can be used as inline RLE markers without ambiguity.",
-      },
-      {
-        title: "Per-cell RLE only on spaces, trust gzip for the rest",
-        rationale:
-          "Most of the frame is black, which maps to spaces. Replacing runs of three or more spaces with the marker ~N| shaves ~40% off the raw JSON before any HTTP compression — and importantly it pays off most exactly where gzip already struggles (long uniform runs are well-handled, but skipping them entirely is cheaper on the decode side). Beyond that, I did not write a binary encoder. Gzip and Brotli already handle character-level redundancy well, an encoded binary format would require shipping a decoder, and the JSON pipeline lets browsers stream and JSON.parse it natively. 410 KB raw, 79 KB gzip on the wire, ~1 MB decoded into strings client-side — that is a 5x compression at zero client cost.",
-      },
-      {
-        title: "Per-glyph fillText, not per-row",
-        rationale:
-          "The natural way to draw an ASCII row is ctx.fillText(rowString, 0, y) — fast, one call per row. The catch is that monospace advance is roughly 0.6 of font size, so the rightmost glyph of a 120-character row lands around 96% of canvas width, not at the edge. Invisible on a centered subject; very visible on a clip where the lily branches and the Gemini watermark hugged the right edge. Switching to textAlign: center + textBaseline: middle and drawing each glyph at the precise center of its grid cell costs ~120x40 = 4,800 fillText calls per frame x 24 fps = ~115k calls/sec, which modern Canvas 2D handles in 3-4 ms per frame with alpha: true. The right-edge alignment is now pixel-perfect. The lesson generalises: font advance metrics will not align to whatever grid you want — if you need a grid, draw a grid.",
-      },
-      {
-        title: "Mask the watermark in source pixel space, not after the ASCII encode",
-        rationale:
-          "The clip carried a Gemini sparkle in the bottom-right corner. Erasing it after the encode would leave a visible hole in every frame where the lily bloom reached that area. Adding drawbox=x=1130:y=545:w=60:h=110:color=black:t=fill as the first ffmpeg filter paints a solid black rectangle over the watermark in the original 1280x720 source, which then blends invisibly into the black background after Lanczos downscale. No artifact, no lily content lost, and the mask coordinates live in source pixel space where they are easy to reason about and to verify by inspecting frames pre- and post-mask.",
-      },
-      {
-        title: "Z-index inversion + backdrop-blur per text block, not per section",
-        rationale:
-          "First version had the canvas at z-50 and a translucent backdrop-blur card wrapping each section. That backwards: the canvas painted over the text instead of behind it, and the section-wide cards put blur in the empty space between text blocks instead of just behind the text itself. Fix: canvas at z-0, <main> and <footer> claim z-10 so positioned text always wins the stacking battle, and the blur halo is moved to individual text elements as inline-block w-fit rounded-md bg-background/60 backdrop-blur-[2px]. Each h1 line, paragraph, link, and tech tag gets a tight halo that hugs the glyphs; the gaps between blocks let the ASCII bloom through cleanly. Same trick keeps text legibility intact on the busy art without painting a full sheet of glass over the page.",
-      },
-      {
-        title: "Defer fetch to idle, pause on hidden, drop refs on unmount",
-        rationale:
-          "Loading and decoding a megabyte of strings on hydration is exactly the kind of work that delays first paint of the actual hero copy. The component defers fetch via requestIdleCallback with a 1500 ms timeout, with setTimeout(200) as a Safari fallback. A visibilitychange listener pauses the RAF when the tab is hidden and resets lastFrameTime on return so the animation does not fast-forward through skipped time. On unmount, RAF is cancelled, both listeners are removed, the MutationObserver is disconnected, and the frames array is reassigned to [] so the ~1 MB of decoded string data can be GC'd. None of these by themselves are heroic — they are table stakes for code that lives in a page someone has open in a tab they forgot about.",
-      },
-      {
-        title: "DPR capped at 2, glyph color read from CSS",
-        rationale:
-          "Retina screens report devicePixelRatio of 2 or 3. Rendering at 3x means drawing 9 times the pixels with no perceptual gain on text-sized glyphs — capping at 2 is the standard trick. For theme, instead of wiring a React context into the render path, the canvas wrapper just inherits a Tailwind text-zinc-700 / dark:text-zinc-200 class and the renderer reads getComputedStyle(wrap).color once on init and on theme change. This keeps the canvas decoupled from the React theme system and means future palette tweaks happen in markup, not in code.",
-      },
-    ],
-    outcome:
-      "410 KB JSON / 79 KB gzipped on the wire, decoded once into ~1 MB of strings client-side and never re-allocated. Paint cost is ~3-4 ms per frame at 24 fps on a 1280x720 effective canvas, with the loop yielding ~98% idle between renders. Lighthouse scores did not move — no LCP delay (the canvas waits for idle), no CLS (it is aria-hidden, fixed-position, outside flow). It is running behind this page right now. The biggest lesson was the right-edge fillText cropping: a reminder that drawing primitives in Canvas 2D are sharper instruments than they look, and that the right time to verify pixel-level alignment is before you ship — not after the user with a generated source clip points at the missing sparkle in the bottom-right corner.",
-  },
-  {
-    slug: "hyperliquid-asset-router",
-    title: "Building a multi-hop DEX router for Hyperliquid spot trading",
-    summary:
-      "Developed a spot trading interface for Hyperliquid L1 with automatic route discovery, multi-hop execution, and an agent wallet pattern to bypass EIP-712 signing constraints.",
-    techStack: [
-      "Next.js",
-      "TypeScript",
-      "Wagmi",
-      "Viem",
-      "Privy",
-      "Hyperliquid API",
-      "Tailwind CSS",
-    ],
-    links: [
-      { label: "GitHub", href: "https://github.com/vladkvlchk/hyperliquid-assets-router" },
-      { label: "Live demo", href: "https://hyperliquid-assets-router.vercel.app" },
-    ],
-    image: "/hyperliquid-dex.png",
-    problem:
-      "Hyperliquid is a high-performance L1 built for derivatives trading, but its spot market lacked a user-friendly interface for swapping between assets. Users had to manually identify trading pairs, calculate routes through intermediary tokens (like USDC), and execute each hop separately. Worse, the exchange's signing scheme required chainId 1337 for trade actions, but browser wallets like MetaMask validate that the signing chainId matches the connected chain — Arbitrum (42161) in this case. Every trade attempt failed at the wallet level before reaching the exchange.",
-    constraints: [
-      "Wallet providers enforce EIP-712 chainId validation — there is no way to sign with chainId 1337 while connected to Arbitrum.",
-      "Multi-hop routes had to execute sequentially, with each hop using the output of the previous one.",
-      "Orderbook data had to be fresh for accurate price estimation, but fetching all pairs on every route search was too expensive.",
-      "The solution had to work without requiring users to switch networks or use a custom wallet.",
-    ],
-    solution:
-      "I implemented Hyperliquid's agent wallet pattern: a locally-generated ephemeral keypair that users approve once via a wallet signature (using chainId 42161, which MetaMask accepts). The agent key then signs all trade actions with chainId 1337 directly — no wallet popup, no chainId conflict. For routing, I built a BFS-based pathfinder that discovers the shortest path between any two tokens within 3 hops. To minimize API calls, the router checks for direct pairs first and only fetches orderbooks for relevant intermediary routes (via USDC or HYPE). Multi-hop trades execute sequentially, with each hop's output feeding into the next. The UI shows real-time price estimates, slippage warnings, and supports both market and limit orders with cancellation.",
-    decisions: [
-      {
-        title: "Agent wallet pattern over network switching",
-        rationale:
-          "Asking users to add a custom network or switch chains breaks the flow and causes confusion. The agent wallet lets users stay on Arbitrum while the agent signs L1 actions in the background. The private key lives in localStorage — acceptable for a trading frontend since agents cannot withdraw funds, only place orders.",
-      },
-      {
-        title: "BFS routing over weighted Dijkstra",
-        rationale:
-          "For a 3-hop maximum, BFS finds the shortest path quickly without needing edge weights. A more sophisticated router would weight edges by spread and estimated slippage, but for the current pair set, fewer hops correlates well with lower slippage. This kept the implementation simple and fast.",
-      },
-      {
-        title: "Selective orderbook fetching",
-        rationale:
-          "Initially the router fetched all orderbooks on every search, creating 20+ API requests. I optimized this by checking for a direct pair first (1 request), and only fetching 2-hop routes through common intermediaries if no direct path exists. This reduced average requests from 20+ to 2-4.",
-      },
-      {
-        title: "State machine for trade execution",
-        rationale:
-          "Trade execution has multiple states: discovering, route_found, executing, executed, error. A reducer-based state machine makes transitions explicit and prevents impossible states like showing a result while still executing. It also made adding multi-hop progress tracking straightforward.",
-      },
-    ],
-    outcome:
-      "The router handles any token pair available on Hyperliquid spot, automatically finding routes through up to 3 hops. The agent wallet flow reduced friction significantly — users sign once and can execute unlimited trades without popups. Price estimates update in real-time from live orderbook data, and the UI warns about low liquidity or stale data. The architecture cleanly separates concerns: routing logic, exchange API, signing, and UI state are all independent modules. The project deepened my understanding of exchange-specific signing schemes and the tradeoffs in DEX routing.",
   },
 ];
 
