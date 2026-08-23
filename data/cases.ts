@@ -273,6 +273,8 @@ export interface SideProject {
   techStack: string[];
   href: string;
   live?: string;
+  /** External write-up or demo thread, if one exists. */
+  writeup?: { label: string; href: string };
   note?: string;
 }
 
@@ -284,6 +286,10 @@ export const sideProjects: SideProject[] = [
     techStack: ["Next.js", "Supabase", "pgvector", "Solidity"],
     href: "https://github.com/vladkvlchk/a-port",
     live: "https://a-port.vercel.app",
+    writeup: {
+      label: "Demo thread",
+      href: "https://x.com/vlad_kvlchk/status/2070871018844131446",
+    },
     note: "Hackathon build. The demo page runs on seeded data.",
   },
   {

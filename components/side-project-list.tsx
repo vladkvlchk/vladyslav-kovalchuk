@@ -28,6 +28,16 @@ export function SideProjectList({ projects }: { projects: SideProject[] }) {
                   Live
                 </a>
               )}
+              {p.writeup && (
+                <a
+                  href={p.writeup.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-zinc-500 underline decoration-zinc-300 underline-offset-2 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:decoration-zinc-600 dark:hover:text-zinc-100"
+                >
+                  {p.writeup.label}
+                </a>
+              )}
             </div>
           </div>
           <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
