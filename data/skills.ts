@@ -18,7 +18,7 @@ export const skills: Skill[] = [
     slug: "redesign-video",
     title: "redesign-video: a Claude Code skill that films a redesign, one decision at a time",
     summary:
-      "Turns an app screen into the before/after motion clip designers post on X — a phone, checklist panels, and the UI changing live under Figma-style overlays — and renders it frame-exact to MP4. Every frame is a pure function of time, so headless Chrome captures frames out of order across workers: 24 seconds at 2160² in about 90 seconds.",
+      "Turns an app screen into the before/after motion clip designers post on social media — a phone, checklist panels, and the UI changing live under Figma-style overlays — and renders it frame-exact to MP4. Every frame is a pure function of time, so headless Chrome captures frames out of order across workers: 24 seconds at 2160² in about 90 seconds.",
     tags: ["Claude Code skill", "Motion", "Headless Chrome", "ffmpeg", "JavaScript"],
     repo: "https://github.com/vladkvlchk/claude-skills/tree/main/redesign-video",
     install: [
@@ -36,12 +36,12 @@ export const skills: Skill[] = [
       "An iPhone sits in the middle of a square stage. Checklist panels — Colour, Content, Type, Money, Layout, Structure — fill in one row at a time; as each row activates, a selection box lands on the element it changes, the value counts (emoji 18 → 0, $2.9K → $2,868.40, contrast 2.8 → 7.1:1) and the UI morphs live. Then the panels leave and a before/after slider wipes back to the start. Pointed at a real product, it uses the product's own design system and can add a Polish panel of real defects it found; without one, it invents an original app and stages a recognisable vibecoded before.",
     prompts: [
       "Make a vibecoded → designed video of the home screen in this repo.",
-      "Redesign video for X: a habit tracker — stage the AI-default version yourself.",
+      "A redesign video for my portfolio: a habit tracker — stage the AI-default version yourself.",
       "Here's a clip of this trend — make one like it for our checkout screen.",
     ],
     outputs: [
-      { name: "<name>_x.mp4", detail: "1080 × 1080, 60 fps, H.264 — ready for X" },
-      { name: "<name>_master.mp4", detail: "2160 × 2160 master" },
+      { name: "<name>_1080.mp4", detail: "1080 × 1080, 60 fps, H.264 — plays natively on X, Instagram, LinkedIn, Threads" },
+      { name: "<name>_2160.mp4", detail: "2160 × 2160 master" },
       { name: "index.html", detail: "the video as a scrubbable page" },
       { name: "render.mjs", detail: "re-renders in about 90 seconds after any edit" },
     ],
