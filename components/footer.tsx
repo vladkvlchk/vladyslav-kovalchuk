@@ -23,6 +23,9 @@ export function Footer() {
           <Link href="/blog" className={glass}>
             Blog
           </Link>
+          <Link href="/skills" className={glass}>
+            Skills
+          </Link>
           <Link href="/hire" className={glass}>
             Hire Me
           </Link>
