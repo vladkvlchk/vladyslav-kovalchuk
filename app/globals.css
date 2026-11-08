@@ -139,3 +139,29 @@ body {
     transparent 100%
   );
 }
+
+/* Charts in blog posts. Series colors come from a CVD-validated categorical
+   palette (light and dark steps validated separately against each surface). */
+.viz {
+  --viz-tcp: #2a78d6;
+  --viz-uds: #eb6834;
+  --viz-neutral: #a1a1aa;
+}
+
+.dark .viz {
+  --viz-tcp: #3987e5;
+  --viz-uds: #d95926;
+  --viz-neutral: #52525b;
+}
+
+.prose a {
+  color: #18181b;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: #d4d4d8;
+}
+
+.dark .prose a {
+  color: #fafafa;
+  text-decoration-color: #52525b;
+}

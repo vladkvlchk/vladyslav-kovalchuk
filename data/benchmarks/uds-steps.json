@@ -1,0 +1,941 @@
+{
+  "generatedAt": "2026-11-08T15:52:13.212Z",
+  "macos": {
+    "env": {
+      "os": "Darwin 25.5.0",
+      "cpu": "Apple M4",
+      "cores": 10,
+      "node": "v22.22.3",
+      "workMs": 50,
+      "rttMs": 40,
+      "date": "2026-11-06T20:37:27.201Z"
+    },
+    "rows": [
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 51.882,
+        "udsMs": 51.886,
+        "savedMs": -0.004,
+        "savedPct": -0.01,
+        "tcpRangeMs": [
+          51.869,
+          51.952
+        ],
+        "udsRangeMs": [
+          51.749,
+          51.954
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "api",
+        "frontend": "nginx",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 52.087,
+        "udsMs": 52.048,
+        "savedMs": 0.039,
+        "savedPct": 0.07,
+        "tcpRangeMs": [
+          52.042,
+          52.104
+        ],
+        "udsRangeMs": [
+          51.918,
+          52.083
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "browser",
+        "frontend": "spa",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 162.55,
+        "udsMs": 162.25,
+        "savedMs": 0.3,
+        "savedPct": 0.18,
+        "tcpRangeMs": [
+          159.8,
+          164.5
+        ],
+        "udsRangeMs": [
+          147.6,
+          164.6
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 3,
+          "uds": 3
+        },
+        "tcpMs": 52.874,
+        "udsMs": 52.815,
+        "savedMs": 0.059,
+        "savedPct": 0.11,
+        "tcpRangeMs": [
+          51.916,
+          52.897
+        ],
+        "udsRangeMs": [
+          51.915,
+          52.825
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "api",
+        "frontend": "nginx",
+        "samples": {
+          "tcp": 3,
+          "uds": 3
+        },
+        "tcpMs": 52.925,
+        "udsMs": 52.89,
+        "savedMs": 0.035,
+        "savedPct": 0.07,
+        "tcpRangeMs": [
+          52.081,
+          53.005
+        ],
+        "udsRangeMs": [
+          52.166,
+          52.978
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "browser",
+        "frontend": "spa",
+        "samples": {
+          "tcp": 36,
+          "uds": 36
+        },
+        "tcpMs": 161.75,
+        "udsMs": 163.25,
+        "savedMs": -1.5,
+        "savedPct": -0.93,
+        "tcpRangeMs": [
+          160.3,
+          177.9
+        ],
+        "udsRangeMs": [
+          158.8,
+          177.9
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 52.831,
+        "udsMs": 52.822,
+        "savedMs": 0.008,
+        "savedPct": 0.02,
+        "tcpRangeMs": [
+          52.774,
+          52.921
+        ],
+        "udsRangeMs": [
+          52.779,
+          52.867
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "next",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 56.003,
+        "udsMs": 56.046,
+        "savedMs": -0.043,
+        "savedPct": -0.08,
+        "tcpRangeMs": [
+          55.781,
+          56.231
+        ],
+        "udsRangeMs": [
+          55.914,
+          56.248
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "next",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 177.85,
+        "udsMs": 176.35,
+        "savedMs": 1.5,
+        "savedPct": 0.84,
+        "tcpRangeMs": [
+          161.2,
+          181.4
+        ],
+        "udsRangeMs": [
+          162.2,
+          182.1
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "nuxt",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 54.128,
+        "udsMs": 54.079,
+        "savedMs": 0.049,
+        "savedPct": 0.09,
+        "tcpRangeMs": [
+          54.008,
+          54.199
+        ],
+        "udsRangeMs": [
+          53.898,
+          54.129
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "nuxt",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 164.2,
+        "udsMs": 164.35,
+        "savedMs": -0.15,
+        "savedPct": -0.09,
+        "tcpRangeMs": [
+          160.3,
+          181.9
+        ],
+        "udsRangeMs": [
+          161.8,
+          180.4
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "sveltekit",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 54.562,
+        "udsMs": 54.52,
+        "savedMs": 0.042,
+        "savedPct": 0.08,
+        "tcpRangeMs": [
+          54.528,
+          54.603
+        ],
+        "udsRangeMs": [
+          54.428,
+          54.619
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "sveltekit",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 168.05,
+        "udsMs": 163.5,
+        "savedMs": 4.55,
+        "savedPct": 2.71,
+        "tcpRangeMs": [
+          160.3,
+          180.9
+        ],
+        "udsRangeMs": [
+          158.8,
+          180.1
+        ]
+      }
+    ],
+    "step3": [
+      {
+        "kind": "latency",
+        "scenario": "list-cached",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 0.566,
+        "uds": 0.451,
+        "gain": 0.115,
+        "gainPct": 20.36,
+        "tcpRange": [
+          0.541,
+          0.583
+        ],
+        "udsRange": [
+          0.444,
+          0.463
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "list-cached",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 4572.445,
+        "uds": 6352.649,
+        "gain": 1780.204,
+        "gainPct": 38.93,
+        "tcpRange": [
+          4527.617,
+          4712.493
+        ],
+        "udsRange": [
+          6177.628,
+          6669.097
+        ]
+      },
+      {
+        "kind": "latency",
+        "scenario": "list-uncached",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 1.815,
+        "uds": 1.285,
+        "gain": 0.53,
+        "gainPct": 29.21,
+        "tcpRange": [
+          1.689,
+          1.856
+        ],
+        "udsRange": [
+          1.203,
+          1.408
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "list-uncached",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 2544.578,
+        "uds": 3068.761,
+        "gain": 524.182,
+        "gainPct": 20.6,
+        "tcpRange": [
+          2371.137,
+          2588.79
+        ],
+        "udsRange": [
+          2975.779,
+          3227.169
+        ]
+      },
+      {
+        "kind": "latency",
+        "scenario": "checkout",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 1.754,
+        "uds": 1.349,
+        "gain": 0.405,
+        "gainPct": 23.1,
+        "tcpRange": [
+          1.471,
+          1.82
+        ],
+        "udsRange": [
+          1.092,
+          1.384
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "checkout",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 2272.381,
+        "uds": 3351.201,
+        "gain": 1078.82,
+        "gainPct": 47.48,
+        "tcpRange": [
+          2218.296,
+          2317.905
+        ],
+        "udsRange": [
+          3290.963,
+          3455.128
+        ]
+      },
+      {
+        "kind": "browser",
+        "scenario": "list",
+        "unit": "ms",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcp": 112.9,
+        "uds": 112.6,
+        "gain": 0.3,
+        "gainPct": 0.27,
+        "tcpRange": [
+          96.2,
+          115
+        ],
+        "udsRange": [
+          96.3,
+          115.3
+        ]
+      },
+      {
+        "kind": "browser",
+        "scenario": "checkout",
+        "unit": "ms",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcp": 64,
+        "uds": 63.9,
+        "gain": 0.1,
+        "gainPct": 0.16,
+        "tcpRange": [
+          57.5,
+          65.1
+        ],
+        "udsRange": [
+          47.7,
+          66.7
+        ]
+      }
+    ]
+  },
+  "linux": {
+    "env": {
+      "os": "Linux 6.10.14-linuxkit",
+      "cpu": "Apple M4 (VM)",
+      "cores": 10,
+      "node": "v22.23.4",
+      "workMs": 50,
+      "rttMs": 40,
+      "date": "2026-11-06T20:50:45.212Z"
+    },
+    "rows": [
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 54.389,
+        "udsMs": 54.466,
+        "savedMs": -0.077,
+        "savedPct": -0.14,
+        "tcpRangeMs": [
+          54.054,
+          54.865
+        ],
+        "udsRangeMs": [
+          54.233,
+          54.601
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "api",
+        "frontend": "nginx",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 54.22,
+        "udsMs": 54.445,
+        "savedMs": -0.225,
+        "savedPct": -0.41,
+        "tcpRangeMs": [
+          54.084,
+          54.504
+        ],
+        "udsRangeMs": [
+          53.954,
+          54.695
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-default",
+        "kind": "browser",
+        "frontend": "spa",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 176.75,
+        "udsMs": 177.15,
+        "savedMs": -0.4,
+        "savedPct": -0.23,
+        "tcpRangeMs": [
+          158.1,
+          182
+        ],
+        "udsRangeMs": [
+          158.1,
+          182.4
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 3,
+          "uds": 3
+        },
+        "tcpMs": 55.619,
+        "udsMs": 54.496,
+        "savedMs": 1.123,
+        "savedPct": 2.02,
+        "tcpRangeMs": [
+          54.289,
+          56.598
+        ],
+        "udsRangeMs": [
+          54.26,
+          56.001
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "api",
+        "frontend": "nginx",
+        "samples": {
+          "tcp": 3,
+          "uds": 3
+        },
+        "tcpMs": 56.252,
+        "udsMs": 55.669,
+        "savedMs": 0.584,
+        "savedPct": 1.04,
+        "tcpRangeMs": [
+          54.352,
+          57.233
+        ],
+        "udsRangeMs": [
+          54.776,
+          56.355
+        ]
+      },
+      {
+        "step": 1,
+        "variant": "nginx-keepalive",
+        "kind": "browser",
+        "frontend": "spa",
+        "samples": {
+          "tcp": 36,
+          "uds": 36
+        },
+        "tcpMs": 178.8,
+        "udsMs": 179,
+        "savedMs": -0.2,
+        "savedPct": -0.11,
+        "tcpRangeMs": [
+          160.8,
+          193.5
+        ],
+        "udsRangeMs": [
+          161.2,
+          199.3
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "direct",
+        "frontend": "backend",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 56.256,
+        "udsMs": 55.497,
+        "savedMs": 0.759,
+        "savedPct": 1.35,
+        "tcpRangeMs": [
+          55.844,
+          56.536
+        ],
+        "udsRangeMs": [
+          55.101,
+          55.894
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "next",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 60.182,
+        "udsMs": 60.027,
+        "savedMs": 0.155,
+        "savedPct": 0.26,
+        "tcpRangeMs": [
+          59.716,
+          61.487
+        ],
+        "udsRangeMs": [
+          59.357,
+          61.15
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "next",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 180.1,
+        "udsMs": 181.55,
+        "savedMs": -1.45,
+        "savedPct": -0.81,
+        "tcpRangeMs": [
+          167.2,
+          196.5
+        ],
+        "udsRangeMs": [
+          168.8,
+          231.6
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "nuxt",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 57.096,
+        "udsMs": 56.953,
+        "savedMs": 0.143,
+        "savedPct": 0.25,
+        "tcpRangeMs": [
+          56.39,
+          57.546
+        ],
+        "udsRangeMs": [
+          56.401,
+          57.02
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "nuxt",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 179.35,
+        "udsMs": 180.1,
+        "savedMs": -0.75,
+        "savedPct": -0.42,
+        "tcpRangeMs": [
+          162.9,
+          197
+        ],
+        "udsRangeMs": [
+          163.3,
+          200
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "api",
+        "frontend": "sveltekit",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcpMs": 57.79,
+        "udsMs": 57.247,
+        "savedMs": 0.543,
+        "savedPct": 0.94,
+        "tcpRangeMs": [
+          56.865,
+          58.527
+        ],
+        "udsRangeMs": [
+          56.973,
+          57.401
+        ]
+      },
+      {
+        "step": 2,
+        "variant": "framework-endpoints",
+        "kind": "browser",
+        "frontend": "sveltekit",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcpMs": 179.5,
+        "udsMs": 179.85,
+        "savedMs": -0.35,
+        "savedPct": -0.19,
+        "tcpRangeMs": [
+          162.8,
+          213.2
+        ],
+        "udsRangeMs": [
+          162.9,
+          209.9
+        ]
+      }
+    ],
+    "step3": [
+      {
+        "kind": "latency",
+        "scenario": "list-cached",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 0.923,
+        "uds": 0.851,
+        "gain": 0.072,
+        "gainPct": 7.81,
+        "tcpRange": [
+          0.844,
+          0.995
+        ],
+        "udsRange": [
+          0.72,
+          0.926
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "list-cached",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 3967.189,
+        "uds": 4288.848,
+        "gain": 321.659,
+        "gainPct": 8.11,
+        "tcpRange": [
+          3890.585,
+          4297.839
+        ],
+        "udsRange": [
+          4022.274,
+          4683.446
+        ]
+      },
+      {
+        "kind": "latency",
+        "scenario": "list-uncached",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 2.201,
+        "uds": 2.236,
+        "gain": -0.035,
+        "gainPct": -1.6,
+        "tcpRange": [
+          1.955,
+          2.477
+        ],
+        "udsRange": [
+          2.006,
+          2.488
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "list-uncached",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 2354.648,
+        "uds": 2287.808,
+        "gain": -66.84,
+        "gainPct": -2.84,
+        "tcpRange": [
+          2168.917,
+          2454.634
+        ],
+        "udsRange": [
+          2210.127,
+          2381.081
+        ]
+      },
+      {
+        "kind": "latency",
+        "scenario": "checkout",
+        "unit": "ms",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 2.871,
+        "uds": 2.432,
+        "gain": 0.438,
+        "gainPct": 15.27,
+        "tcpRange": [
+          2.711,
+          3.046
+        ],
+        "udsRange": [
+          2.33,
+          2.859
+        ]
+      },
+      {
+        "kind": "capacity",
+        "scenario": "checkout",
+        "unit": "req/s",
+        "samples": {
+          "tcp": 4,
+          "uds": 4
+        },
+        "tcp": 1889.362,
+        "uds": 2207.092,
+        "gain": 317.73,
+        "gainPct": 16.82,
+        "tcpRange": [
+          1820.253,
+          2064.656
+        ],
+        "udsRange": [
+          2171.95,
+          2344.352
+        ]
+      },
+      {
+        "kind": "browser",
+        "scenario": "list",
+        "unit": "ms",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcp": 113.95,
+        "uds": 113.6,
+        "gain": 0.35,
+        "gainPct": 0.31,
+        "tcpRange": [
+          108.1,
+          145.9
+        ],
+        "udsRange": [
+          108,
+          145.3
+        ]
+      },
+      {
+        "kind": "browser",
+        "scenario": "checkout",
+        "unit": "ms",
+        "samples": {
+          "tcp": 48,
+          "uds": 48
+        },
+        "tcp": 62.55,
+        "uds": 62.7,
+        "gain": -0.15,
+        "gainPct": -0.24,
+        "tcpRange": [
+          56.8,
+          84.8
+        ],
+        "udsRange": [
+          57.5,
+          80.7
+        ]
+      }
+    ]
+  }
+}

@@ -8,6 +8,87 @@ export interface BlogPost {
 
 export const posts: BlogPost[] = [
   {
+    slug: "unix-domain-sockets-vs-tcp",
+    title: "How many milliseconds does a Unix socket save per request?",
+    summary:
+      "Unix sockets beat TCP loopback 3× in a C benchmark. This article measures what that is worth per request in three setups: nginx in front of a backend, SSR framework endpoints, and a store backend with PostgreSQL, PgBouncer, Redis and queues, from the server's side and from the user's.",
+    date: "2026-11-08",
+    content: `Unix domain sockets are faster than TCP. On an M4 MacBook Pro, two processes bounce 64 bytes back and forth in 11.7 µs over TCP loopback and in 3.5 µs over a Unix socket. On Linux the gap is smaller, 3.0 µs against 1.9 µs.
+
+That is one round trip in the kernel. This article measures what it is worth per request in a web application: how many milliseconds a Unix socket saves, from the server's side and from the user's. It starts with the smallest setup where a Unix socket can be used at all and adds one part at a time.
+
+## How it is measured
+
+Unix sockets connect processes on the same machine, so every part of the application runs on one host. Each step is measured from two sides:
+
+- **The server.** A Go load generator sends one request at a time for eight seconds and reports the median response time. From step 3 on it also sends 32 requests at a time and reports the highest request rate.
+- **The user.** Headless Chrome opens the page through a proxy that adds 20 ms in each direction, a 40 ms round trip. The clock runs from navigation start until the products are on screen.
+
+TCP and UDS runs alternate for four rounds, and every number is the median across rounds. The main runs are on macOS, natively. A Linux VM on the same machine is the control run; its numbers are in the data tables under each chart.
+
+## Step 1: nginx in front of a backend
+
+The backend is one Node.js service with one endpoint that returns 24 products, about 9 KB of JSON. It spends 50 ms on each request, standing in for an endpoint with a couple of database queries. nginx serves a single-page app and forwards its API requests to the backend, either to a port or to a socket file. That is a one-line change in the nginx config.
+
+[[chart:uds-step-1]]
+
+Through nginx, one request took 52.09 ms over TCP and 52.05 ms over a Unix socket, 39 µs less. That is nginx's default config, which opens a new connection to the backend for each request. With upstream keepalive nginx reuses connections, and the difference was 35 µs: 52.93 against 52.89 ms. In both variants the TCP and UDS rounds overlapped, so the difference is within run-to-run variation. On Linux the variation of the VM, about a millisecond on the backend alone, was larger still.
+
+In the browser the products appeared after 162.6 ms over TCP and 162.3 ms over UDS. That time is two round trips over the network, the backend's 52 ms and the browser's own work. Individual page loads varied by up to one frame, 16.7 ms on a 60 Hz screen.
+
+## Step 2: the framework's own endpoint instead of nginx
+
+Next.js, Nuxt and SvelteKit can serve API endpoints themselves, and many projects use one as a backend-for-frontend instead of an nginx rule. Each of them can reach the backend through a Unix socket: the Node.js HTTP client accepts a socket path instead of a host and port. The page shows the same products, fetched in the browser from the framework's endpoint.
+
+The step ran with three frameworks to check whether the framework affects the difference. The socket sits between the framework's server and the backend, so it should not.
+
+[[chart:uds-step-2]]
+
+The framework endpoint added 1.3 ms in Nuxt, 1.7 ms in SvelteKit and 3.2 ms in Next.js on top of the backend's 52.8 ms. Switching the framework → backend connection to a Unix socket changed the response time by −49 µs in Nuxt, −42 µs in SvelteKit and +43 µs in Next.js. All three differences are within the run-to-run variation, and the framework did not change the result. On Linux the three endpoints moved by 0.1 to 0.5 ms, within the VM's variation.
+
+In the browser the products appeared after 164 to 178 ms, with either socket.
+
+## Step 3: a store backend with real data stores
+
+The third setup replaces the single service with a store backend:
+
+- a backend-for-frontend that checks the session and a rate limit, calls the services and composes the response;
+- three services with their own databases: a catalog with full-text search and ratings over 100,000 products and a million reviews, pricing and stock, and orders;
+- PostgreSQL behind PgBouncer, one database per service;
+- Redis for the search cache, sessions, rate limits and job queues;
+- a worker that processes the queued events outside the request.
+
+There is no artificial delay any more: the time is spent in real queries and real hops. Each of these connections can use a Unix socket, and in this step all of them switch together: HTTP between services, Redis, the services to PgBouncer, and PgBouncer to Postgres.
+
+Three requests are measured. A product search answered from the cache makes 3 HTTP hops, 5 Redis round trips and 1 SQL query. The same search with the cache bypassed makes 3 HTTP hops, 4 Redis round trips and 2 SQL queries. A checkout makes 4 HTTP hops, 6 Redis round trips and 11 SQL statements across two transactions, and PgBouncer forwards every SQL statement to Postgres over one more socket. These counts were measured on traced requests: HTTP hops from a header every service adds, Redis commands from its statistics, SQL statements from PgBouncer's.
+
+[[chart:uds-step-3]]
+
+With every connection on Unix sockets, a search answered from the cache took 0.451 ms instead of 0.566 ms, 0.115 ms less. With the cache bypassed it took 1.285 ms instead of 1.815 ms, 0.53 ms less. A checkout took 1.349 ms instead of 1.754 ms, 0.405 ms less. Under load, with 32 requests at a time, the same processes served 39% more cached searches, 21% more uncached searches and 47% more checkouts per second.
+
+On macOS every UDS round beat every TCP round in all three requests, both one at a time and under load. On Linux the medians moved by 0.07 ms for the cached search, −0.04 ms for the uncached one and 0.44 ms for the checkout, and in all three the rounds overlapped. Under load, Linux served 17% more checkouts per second, a clear difference; the two searches changed by +8% and −3%, within run-to-run variation.
+
+In the browser the products appeared after 112.9 ms over TCP and 112.6 ms over UDS, and an order was confirmed 64.0 and 63.9 ms after the click. The backend answers faster than in steps 1 and 2, so 80 ms of the user's wait is the two network round trips.
+
+## What it costs to use one
+
+Measured alongside the speed, these are the practical requirements that came up:
+
+- Both processes must be on the same machine: one host, or containers in one Kubernetes pod sharing a volume.
+- The socket is a file, and connecting to it needs write permission. On Linux, nginx answered 502 until the socket file was readable and writable by its worker user.
+- A Unix socket does not grow its buffers the way TCP does. On macOS the default is 8 KB: in a separate C benchmark with 64 KB writes, a Unix socket moved 2.4 GB/s against 16.5 GB/s over TCP, and 32.8 GB/s once the buffer was raised to 1 MB.
+
+## The result
+
+[[chart:uds-savings]]
+
+On macOS the store backend shows a clear difference: a Unix socket saved 0.12 to 0.53 ms per request, where one request makes 10 to 32 round trips through services, Redis, PgBouncer and Postgres, and under load it served 21–47% more requests per second. Where a Unix socket replaced a single hop, in steps 1 and 2, the difference was about 0.04 ms and within run-to-run variation.
+
+On Linux every per-request difference stayed within the VM's run-to-run variation. Under load the checkout served 17% more requests per second, a clear difference; the searches did not.
+
+These are the inputs. Multiplied by a request rate and set against the requirements above, they show whether a switch pays off for a given project.`,
+  },
+  {
     slug: "tanstack-query-zustand-state-separation",
     title: "TanStack Query and Zustand are not interchangeable. Stop treating them like they are.",
     summary:

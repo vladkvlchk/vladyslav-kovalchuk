@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { posts, getPostBySlug } from "@/data/posts";
+import { PostChart } from "@/components/charts/post-chart";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -29,21 +30,33 @@ function formatDate(dateString: string): string {
   });
 }
 
-// Minimal markdown-to-HTML for blog content (handles headings, code blocks, inline code, bold, paragraphs, lists)
-function renderContent(content: string): string {
-  const lines = content.split("\n");
+type Block = { kind: "html"; html: string } | { kind: "chart"; id: string };
+
+// Minimal markdown for blog content: headings, code blocks, inline code, bold,
+// links, paragraphs, lists. A line like `[[chart:some-id]]` embeds a chart.
+function parseContent(content: string): Block[] {
+  const blocks: Block[] = [];
   let html = "";
   let inCodeBlock = false;
+  let inList = false;
 
-  for (const line of lines) {
+  const closeList = () => {
+    if (inList) {
+      html += "</ul>";
+      inList = false;
+    }
+  };
+  const flush = () => {
+    closeList();
+    if (html) blocks.push({ kind: "html", html });
+    html = "";
+  };
+
+  for (const line of content.split("\n")) {
     if (line.startsWith("```")) {
-      if (inCodeBlock) {
-        html += "</code></pre>";
-        inCodeBlock = false;
-      } else {
-        html += "<pre><code>";
-        inCodeBlock = true;
-      }
+      closeList();
+      html += inCodeBlock ? "</code></pre>" : "<pre><code>";
+      inCodeBlock = !inCodeBlock;
       continue;
     }
 
@@ -56,24 +69,42 @@ function renderContent(content: string): string {
       continue;
     }
 
-    if (line.startsWith("## ")) {
-      html += `<h2>${line.slice(3)}</h2>`;
-    } else if (line.startsWith("- ")) {
+    const chart = line.match(/^\[\[chart:([a-z0-9-]+)\]\]$/);
+    if (chart) {
+      flush();
+      blocks.push({ kind: "chart", id: chart[1] });
+      continue;
+    }
+
+    if (line.startsWith("- ")) {
+      if (!inList) {
+        html += "<ul>";
+        inList = true;
+      }
       html += `<li>${inlineFormat(line.slice(2))}</li>`;
-    } else if (line.trim() === "") {
-      html += "";
-    } else {
+      continue;
+    }
+
+    closeList();
+    if (line.startsWith("## ")) {
+      html += `<h2>${inlineFormat(line.slice(3))}</h2>`;
+    } else if (line.trim() !== "") {
       html += `<p>${inlineFormat(line)}</p>`;
     }
   }
 
-  return html;
+  flush();
+  return blocks;
 }
 
 function inlineFormat(text: string): string {
   return text
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
 }
 
 export default async function BlogPostPage({ params }: PageProps) {
@@ -102,10 +133,15 @@ export default async function BlogPostPage({ params }: PageProps) {
         </h1>
       </header>
 
-      <div
-        className="prose mt-10 text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400"
-        dangerouslySetInnerHTML={{ __html: renderContent(post.content) }}
-      />
+      <div className="prose mt-10 text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+        {parseContent(post.content).map((block, i) =>
+          block.kind === "chart" ? (
+            <PostChart key={i} id={block.id} />
+          ) : (
+            <div key={i} dangerouslySetInnerHTML={{ __html: block.html }} />
+          )
+        )}
+      </div>
     </article>
   );
 }
