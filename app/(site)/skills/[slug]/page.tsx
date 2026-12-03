@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { skills, getSkillBySlug } from "@/data/skills";
+import { createAnchorFactory } from "@/lib/content/anchors";
 import { DemoVideo } from "@/components/demo-video";
 
 interface PageProps {
@@ -26,6 +27,8 @@ export default async function SkillPage({ params }: PageProps) {
   const { slug } = await params;
   const skill = getSkillBySlug(slug);
   if (!skill) notFound();
+  // Same ids as the knowledge graph gives the decisions, so /graph can link to them.
+  const anchorFor = createAnchorFactory();
 
   return (
     <article className="py-16 sm:py-20">
@@ -116,7 +119,7 @@ export default async function SkillPage({ params }: PageProps) {
         <SkillSection title="Key technical decisions">
           <dl className="space-y-6">
             {skill.decisions.map((d) => (
-              <div key={d.title}>
+              <div key={d.title} id={anchorFor(d.title)} className="anchor-target">
                 <dt className="font-medium text-zinc-900 dark:text-zinc-100">{d.title}</dt>
                 <dd className="mt-1 text-zinc-500 dark:text-zinc-400">{d.rationale}</dd>
               </div>

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { posts, getPostBySlug } from "@/data/posts";
 import { PostChart } from "@/components/charts/post-chart";
+import { createAnchorFactory } from "@/lib/content/anchors";
+import { stripInlineMarkdown } from "@/lib/content/markdown";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -39,6 +41,8 @@ function parseContent(content: string): Block[] {
   let html = "";
   let inCodeBlock = false;
   let inList = false;
+  // Same ids as `splitPost` gives the sections, so /graph can link to them.
+  const anchorFor = createAnchorFactory();
 
   const closeList = () => {
     if (inList) {
@@ -87,7 +91,8 @@ function parseContent(content: string): Block[] {
 
     closeList();
     if (line.startsWith("## ")) {
-      html += `<h2>${inlineFormat(line.slice(3))}</h2>`;
+      const id = anchorFor(stripInlineMarkdown(line.slice(3)).trim());
+      html += `<h2 id="${id}" class="anchor-target">${inlineFormat(line.slice(3))}</h2>`;
     } else if (line.trim() !== "") {
       html += `<p>${inlineFormat(line)}</p>`;
     }

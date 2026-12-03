@@ -165,3 +165,66 @@ body {
   color: #fafafa;
   text-decoration-color: #52525b;
 }
+
+/* Knowledge graph at /graph. The three node colours are the first three slots
+   of the palette the charts use; they pass the all-pairs colour-vision check
+   on both surfaces. Topics are neutral: they are drawn as rings, so shape
+   tells them apart, not hue. */
+.kg {
+  --kg-surface: #ffffff;
+  --kg-ink: #18181b;
+  --kg-muted: #71717a;
+  --kg-edge: #a1a1aa;
+  --kg-case: #2a78d6;
+  --kg-post: #eb6834;
+  --kg-skill: #00b894;
+  --kg-topic: #71717a;
+}
+
+.dark .kg {
+  --kg-surface: #09090b;
+  --kg-ink: #fafafa;
+  --kg-muted: #a1a1aa;
+  --kg-edge: #52525b;
+  --kg-case: #3987e5;
+  --kg-post: #d95926;
+  --kg-skill: #00a888;
+  --kg-topic: #a1a1aa;
+}
+
+@layer base {
+  .kg :focus-visible {
+    outline: 2px solid var(--kg-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* A heading or decision that a link from the graph points at. It stops a
+   little below the top edge, and is marked for a moment so the reader sees
+   where they landed. */
+.anchor-target {
+  scroll-margin-top: 1.5rem;
+}
+
+.anchor-target[data-arrived] {
+  animation: anchor-arrived 1.8s ease-out both;
+  border-radius: 0.25rem;
+}
+
+@keyframes anchor-arrived {
+  from {
+    background-color: rgb(113 113 122 / 0.22);
+    box-shadow: 0 0 0 0.5rem rgb(113 113 122 / 0.22);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anchor-target[data-arrived] {
+    animation: none;
+    box-shadow: -0.75rem 0 0 -0.625rem currentColor;
+  }
+}

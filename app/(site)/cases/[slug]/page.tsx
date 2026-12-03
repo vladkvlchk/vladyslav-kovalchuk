@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cases, getCaseBySlug } from "@/data/cases";
+import { createAnchorFactory } from "@/lib/content/anchors";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -26,6 +27,8 @@ export default async function CaseStudyPage({ params }: PageProps) {
   const { slug } = await params;
   const study = getCaseBySlug(slug);
   if (!study) notFound();
+  // Same ids as the knowledge graph gives the decisions, so /graph can link to them.
+  const anchorFor = createAnchorFactory();
 
   return (
     <article className="py-16 sm:py-20">
@@ -118,7 +121,7 @@ export default async function CaseStudyPage({ params }: PageProps) {
         <CaseSection title="Key technical decisions">
           <dl className="space-y-6">
             {study.decisions.map((d) => (
-              <div key={d.title}>
+              <div key={d.title} id={anchorFor(d.title)} className="anchor-target">
                 <dt className="font-medium text-zinc-900 dark:text-zinc-100">{d.title}</dt>
                 <dd className="mt-1 text-zinc-500 dark:text-zinc-400">{d.rationale}</dd>
               </div>
