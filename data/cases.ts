@@ -14,6 +14,72 @@ export interface CaseStudy {
 
 export const cases: CaseStudy[] = [
   {
+    slug: "hosted-card-fields",
+    title: "Hosted card fields: an SDK that does not trust the page it runs on",
+    summary:
+      "Card inputs rendered in cross-origin iframes, so a merchant's own JavaScript can style them, route focus between them and read their validation state — but never read a card number. The security claim is not asserted in a README: a test scans every message the merchant page can observe and fails if the card appears in any of them.",
+    techStack: [
+      "TypeScript",
+      "Vite",
+      "Playwright",
+      "Vitest",
+      "React 19",
+      "MessageChannel",
+      "postMessage",
+      "CSP",
+      "Node",
+      "GitHub Actions",
+    ],
+    links: [{ label: "GitHub", href: "https://github.com/vladkvlchk/hosted-card-fields" }],
+    image: "/hosted-card-fields.png",
+    problem:
+      "Every checkout that collects a card has the same problem: the merchant's page is one XSS away from harvesting card numbers, and that risk is inherited by everyone who integrates with them. The standard answer is hosted fields — Stripe Elements, Adyen secure fields, Braintree hosted fields — where the inputs live in iframes on the provider's origin and the merchant's JavaScript never touches the value. I wanted to build that, because it inverts the usual frontend trust model: the page hosting your code is the attacker. It is also hard for an unusual reason. The difficulty is not the volume of code, it is that the browser deliberately forbids everything that would make it easy. You cannot style a cross-origin iframe from the parent, so the styling API has to become a serialisable contract. You cannot read the input's value, so validation must live inside and only metadata may leave. Tab does not move between iframes the way users expect, so the entire traversal has to be synthesised by hand. ARIA relationships cannot cross a document boundary, so labels and error announcements need a bridge. Each of those has an obvious answer that works in a demo and is wrong in production.",
+    constraints: [
+      "The merchant page is untrusted by assumption. Not malicious — but one XSS away from it, and the whole design is worthless if an XSS'd page can still read a card.",
+      "The frame bundle ships zero runtime dependencies. Every dependency inside that iframe is a supply-chain path into the only context that sees complete card numbers.",
+      "Three separate frames have to feel like one form: tab order, auto-advance, backspace across boundaries, and a CVC whose required length is decided by the card number in a different frame.",
+      "The merchant needs to style the fields to match their checkout, which means accepting CSS from an untrusted party and running it inside the trusted context.",
+      "Errors must be announced to screen readers, but error text may never contain the value that produced it — the natural way to write an error message is the leak.",
+      "Nothing here is worth building if the security property is only claimed. It had to be verifiable on every commit.",
+    ],
+    solution:
+      "Three iframes on a separate origin, each holding one input. The handshake starts on the global message bus and immediately moves to a private MessageChannel; once the port is transferred the global listener is removed, so no other script on the merchant page can observe or forge field traffic. Only a fixed shape crosses to the parent — valid, empty, complete, focused, brand, last4, and an error code from an enum — and the message parser rejects any object carrying keys outside it. The value itself lives in the uncontrolled DOM input and is never copied into module scope. Styling is an allowlist of nine typographic properties applied through the CSSOM, with rejections reported to the merchant's console rather than silently dropped. Focus traversal is synthesised: a field intercepts Tab at its boundary, tells the parent which direction, and the parent decides whether the next stop is a sibling frame or one of the merchant's own inputs. Tokenization inverts the usual flow — each frame posts its own value to a collect endpoint on its own origin, and the tokenize call the merchant makes carries nothing but a group id, because the server already holds the parts. The whole thing is verified by 97 tests, 36 of them driving two real origins in Playwright.",
+    decisions: [
+      {
+        title: "The parent is the attacker, so it is never asked who it is",
+        rationale:
+          "The frame has to know which site is embedding it, and every obvious source for that is controlled by the site itself: a query parameter, a postMessage, the referrer. `window.location.ancestorOrigins` is different — the browser populates it and the embedding page cannot forge it. That is what the field checks before it boots, and what it reports to the server at collect time so the publishable key can be validated against the merchant's registered domains. This is what stops someone lifting a key out of a page's source and mounting the fields on their own site. Two details matter. Firefox does not implement ancestorOrigins, so the fallback is document.referrer — weaker, because a referrer policy can suppress it, which is exactly why the authoritative check is server-side. And origins are compared by string equality only: endsWith('sdk.example.com') matches evil-sdk.example.com, and includes matches https://evil.com/#sdk.example.com. There is no safe shorthand, so the comparison function only knows how to test two strings for equality.",
+      },
+      {
+        title: "Styling is the real attack surface, so it is an allowlist",
+        rationale:
+          "The merchant needs the fields to match their checkout, which means running their CSS inside the one context that sees card numbers. Nine typographic properties are permitted. Everything else is rejected, and each rejection is a specific attack rather than tidiness. Any url() is an exfiltration channel and pulls a remote resource into the trusted frame. position and transform let a merchant slide the real input off-screen and render a convincing fake in its place. opacity and visibility let them make the real input invisible while the user types into it. A remote @font-face leaks which characters were typed through unicode-range requests. Values are also checked for the substrings that break out of a declaration, and applied with setProperty rather than by building a CSS string, so the browser validates each pair. One deliberate softness: a merchant who passes one bad property still gets a working, correctly styled field plus a console warning naming exactly what was dropped. Silent stripping is how a styling API becomes impossible to debug.",
+      },
+      {
+        title: "Tab does not cross an iframe, so the traversal is built by hand",
+        rationale:
+          "The browser tabs out of an iframe into the next element of the parent document. It will not tab into a sibling frame. So each field intercepts Tab at its edge, preventDefaults, and posts the direction to the parent, which decides where focus goes and tells that frame to focus itself with the caret at the right end. Getting the boundary cases right is most of the work: Shift+Tab has to reverse through the whole group, tabbing past the CVC has to reach the merchant's own next control rather than looping back — a group that traps focus fails WCAG 2.1.1 outright — and backspace with the caret at position zero has to return to the previous field with the caret at the end. That last one is the single most common complaint about hosted fields: the user deletes back to the start and hits a wall. Auto-advance fires on completion rather than at a digit count, because Amex is 15 and some UnionPay are 19. Eight Playwright tests drive this across three real origins, because none of it can be proven with a mock.",
+      },
+      {
+        title: "I designed a CVC leak, and the fix was a channel I could not read",
+        rationale:
+          "People paste whole card details out of password managers, so a paste into the number field is split across all three. The first version routed the split digits back through the parent: the card frame sent the CVC to the SDK, which forwarded it to the CVC frame. That hands the merchant page a CVC — precisely the thing the architecture exists to prevent. It is worth being blunt about how it happened, because it was not a moment of carelessness: having one message broker was genuinely simpler, and in the moment of writing it that convenience quietly outweighed the security property. The fix is that the SDK creates a MessageChannel and transfers one port to each frame. Brokering a connection does not grant the ability to read it, because a transferred port is neutered in the sender's context. The overflow message type no longer exists anywhere in the protocol, and there is now a test asserting the parent never observes a prefill message at all.",
+      },
+      {
+        title: "My security test was fake twice, and the second way was worse",
+        rationale:
+          "A security test that cannot fail is worse than no test, so I verified each one by deliberately breaking the implementation. The first exfiltration test read window.__crossed from the top frame — but each frame has its own global, and the fields publish from inside their iframes, so the one direction that actually carries card data was never being examined. A mutation leaking the PAN on every message passed all eight tests. That failure is the obvious kind. The second is the one I would not have predicted: after the fields could talk directly to each other, the scan started flagging the sibling channel's CVC traffic as an exfiltration. It is not — a transferred port is unreadable by the parent. But a false positive there pushes you toward routing CVC digits through the parent to make a test go green, which is the exact bug I had just fixed. The scan now instruments the parent's receive path, which is precisely the merchant's observable surface, and a guard fails the run if no field-originated message was captured at all. A third mutation found something too: with the style allowlist disabled, the test asserting a url() makes no network request still passed, because the frame's CSP refuses it independently. The test was crediting the wrong mechanism, which is how a defence layer gets deleted in a future refactor.",
+      },
+      {
+        title: "What this does not stop, stated plainly",
+        rationale:
+          "A compromised merchant page can still capture cards. An attacker with XSS on the checkout can overlay a transparent input above the iframe, position the real frame off-screen and render a fake, or simply not load the SDK at all. No amount of iframe isolation prevents that, because the attacker controls the page the user is looking at — Stripe cannot solve it either. Hosted fields reduce the standing PCI scope of a well-behaved merchant; they do not make an XSS'd checkout safe. The partial mitigations are built anyway: the frame refuses to complete on synthetic input by requiring event.isTrusted, watches its own intersection ratio, and the server validates the ancestor origin. The project is not PCI certified and does not make anyone compliant, and that sentence is in the README in those words. Naming the attack you cannot stop is more convincing than implying there isn't one.",
+      },
+    ],
+    outcome:
+      "97 tests green in CI: 61 unit and 36 driving two real origins in Playwright. The centrepiece is a scan that records every message the merchant page can observe and every request it makes, then asserts the test card appears in none of them — which turns the whole premise from a claim into a property the pipeline enforces on every push. Five security controls are verified by mutation, each one broken by hand to confirm the suite goes red: a PAN smuggled onto a tolerated message, a CVC routed to the parent, the style allowlist disabled, the server's origin check removed, and token reuse permitted. The frame bundle has zero runtime dependencies, no source maps in production, and a CSP of default-src 'none'. Alongside that: Mastercard's 2221-2720 range that ramps written before 2017 miss, a card treated as valid through the last day of its expiry month rather than the date itself, and caret preservation that counts digits rather than characters because the separators move when the number is regrouped. The thing I would tell someone starting this: the interesting part was never the iframes. It was that two of my three security tests were wrong, and the only reason I know is that I broke the code on purpose to watch them fail.",
+  },
+  {
     slug: "trading-ui-irreversible-actions",
     title:
       "Building a trading interface for actions that cannot be undone",
