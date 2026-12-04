@@ -1,10 +1,11 @@
 import { cases, sideProjects } from "@/data/cases";
 import { posts } from "@/data/posts";
+import { profiles, type ProfileService } from "@/data/profiles";
 import { skills } from "@/data/skills";
 import { pageTopics, topicAliases } from "@/data/topics";
 import { createAnchorFactory, slugify } from "@/lib/content/anchors";
 import { markdownToText, splitPost } from "@/lib/content/markdown";
-import type { EdgeKind, NodeFamily, NodeKind } from "./types";
+import type { EdgeKind, NodeFamily, NodeImage, NodeKind } from "./types";
 
 /**
  * Reads the site's content and describes it as nodes and structural links.
@@ -24,6 +25,8 @@ export interface SourceNode {
   parentId: string | null;
   /** Plain text the node is embedded from, together with its title. */
   text: string;
+  image?: NodeImage;
+  service?: ProfileService;
 }
 
 export interface SourceLink {
@@ -97,6 +100,8 @@ function collectPages(): Page[] {
         external: false,
         parentId: null,
         text: [c.summary, c.problem, ...c.constraints, c.solution, c.outcome].join(" "),
+        image:
+          typeof c.image === "string" ? { src: c.image } : c.image && { src: c.image.light, dark: c.image.dark },
       },
       topicKey: `case/${c.slug}`,
       stack: c.techStack,
@@ -141,6 +146,7 @@ function collectPages(): Page[] {
         external: false,
         parentId: null,
         text: `${s.summary} ${s.description}`,
+        image: { src: s.demo.poster },
       },
       topicKey: `skill/${s.slug}`,
       stack: s.tags,
@@ -164,6 +170,26 @@ function collectPages(): Page[] {
       },
       topicKey: `project/${slug}`,
       stack: p.techStack,
+      parts: [],
+    });
+  }
+
+  for (const p of profiles) {
+    pages.push({
+      node: {
+        id: `profile-${p.service}`,
+        kind: "profile",
+        family: "profile",
+        title: p.name,
+        excerpt: p.handle,
+        href: p.href,
+        external: true,
+        parentId: null,
+        text: p.about,
+        service: p.service,
+      },
+      topicKey: `profile/${p.service}`,
+      stack: [],
       parts: [],
     });
   }
@@ -214,6 +240,13 @@ export function collectSources(): SourceGraph {
     for (const raw of page.stack) addTopic(raw, page.node.id, false);
     for (const raw of pageTopics[page.topicKey] ?? []) addTopic(raw, page.node.id, true);
   }
+
+  // No page of this site is about a profile, so nothing would hold a profile
+  // in place. They hold on to each other: one small group, apart from the rest.
+  const profileIds = pages.flatMap((page) => (page.node.kind === "profile" ? [page.node.id] : []));
+  profileIds.forEach((source, i) => {
+    for (const target of profileIds.slice(i + 1)) links.push({ source, target, kind: "profile" });
+  });
 
   for (const [key, topic] of topics) {
     if (!topic.curated && topic.pageIds.size < MIN_PAGES_PER_STACK_TOPIC) continue;

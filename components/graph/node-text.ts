@@ -2,8 +2,14 @@ import type { GraphNode } from "@/lib/knowledge-graph/types";
 
 /** The words the interface uses for each kind of node. */
 
+/** A node that stands on its own: not an idea inside a page, and not a topic. */
 export function isPage(node: GraphNode): boolean {
   return node.parent < 0 && node.kind !== "topic";
+}
+
+/** An idea inside a page. In the graph and in lists it is the smaller dot. */
+export function isIdea(node: GraphNode): boolean {
+  return node.parent >= 0;
 }
 
 const KIND_NAME: Record<GraphNode["kind"], string> = {
@@ -11,6 +17,7 @@ const KIND_NAME: Record<GraphNode["kind"], string> = {
   post: "Article",
   skill: "Skill",
   project: "Side project",
+  profile: "Profile",
   decision: "Decision",
   section: "Section",
   topic: "Topic",
@@ -28,6 +35,7 @@ const READ_ACTION: Record<GraphNode["kind"], string> = {
   post: "Read the article",
   skill: "Open the skill",
   project: "Open the project",
+  profile: "Open the profile",
   decision: "Read this decision",
   section: "Read this section",
   topic: "",

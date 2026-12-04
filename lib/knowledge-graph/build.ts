@@ -39,6 +39,7 @@ const SPRINGS: Record<EdgeKind, { distance: number; strength: number }> = {
   part: { distance: 0.55, strength: 1 },
   topic: { distance: 1.1, strength: 0.45 },
   similar: { distance: 1.0, strength: 0.2 },
+  profile: { distance: 0.5, strength: 1 },
 };
 
 /** "Hosted card fields: an SDK that …" → "Hosted card fields" */
@@ -56,9 +57,12 @@ function sentencesOf(text: string): string[] {
     .filter((sentence) => sentence.split(/\s+/).length >= MIN_SENTENCE_WORDS);
 }
 
-/** Whether a node takes part in similarity links. Topics and bare project links carry too little text. */
+/**
+ * Whether a node takes part in similarity links. Topics, bare project links
+ * and profiles carry too little text.
+ */
 function hasProse(node: SourceNode): boolean {
-  return node.kind !== "topic" && node.kind !== "project";
+  return node.kind !== "topic" && node.kind !== "project" && node.kind !== "profile";
 }
 
 interface Built {
@@ -168,6 +172,8 @@ function build(): Built {
       .filter((n) => n.similarity >= RELATED_MIN)
       .slice(0, RELATED_COUNT)
       .map((n) => n.node),
+    ...(node.image && { image: node.image }),
+    ...(node.service && { service: node.service }),
   }));
 
   // --- search assets -------------------------------------------------------

@@ -10,6 +10,7 @@ const GROUPS: { family: GraphNode["family"]; title: string }[] = [
   { family: "case", title: "Case studies" },
   { family: "post", title: "Articles" },
   { family: "skill", title: "Skills and side projects" },
+  { family: "profile", title: "Profiles" },
 ];
 
 interface NodeIndexProps extends NodeActions {
@@ -45,7 +46,7 @@ export function NodeIndex({ id, nodes, relations, selected, onSelect, onPreview 
   );
 
   return (
-    <nav id={id} aria-label="All pages, ideas and topics" className="min-h-0 overflow-y-auto overscroll-contain pb-1">
+    <nav id={id} aria-label="All pages, ideas, profiles and topics" className="min-h-0 overflow-y-auto overscroll-contain pb-1">
       {groups.map((group) => (
         <section key={group.family} className="mt-3 first:mt-0">
           <h2 className="px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{group.title}</h2>

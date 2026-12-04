@@ -2,7 +2,7 @@
 
 import type { GraphNode } from "@/lib/knowledge-graph/types";
 import { NodeMark } from "./node-mark";
-import { isPage } from "./node-text";
+import { isIdea } from "./node-text";
 
 export interface NodeActions {
   /** Opens the details of a node. */
@@ -41,7 +41,7 @@ export function NodeRow({
       className="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-zinc-100 aria-[current]:bg-zinc-100 dark:hover:bg-zinc-800/80 dark:aria-[current]:bg-zinc-800/80"
     >
       <span className="translate-y-px">
-        <NodeMark family={node.family} small={!isPage(node) && node.kind !== "topic"} />
+        <NodeMark family={node.family} small={isIdea(node)} service={node.service} />
       </span>
       <span className="min-w-0">
         <span className="line-clamp-2 text-sm leading-snug text-zinc-800 dark:text-zinc-200">

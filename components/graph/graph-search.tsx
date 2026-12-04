@@ -4,7 +4,7 @@ import { useId, type KeyboardEvent, type RefObject } from "react";
 import type { SearchHit } from "@/lib/knowledge-graph/search";
 import type { GraphNode } from "@/lib/knowledge-graph/types";
 import { NodeMark } from "./node-mark";
-import { describeNode, isPage } from "./node-text";
+import { describeNode, isIdea } from "./node-text";
 
 /** Each of these finds its page by meaning: the page says the same thing in other words. */
 const EXAMPLES = ["no way to undo", "API costs", "fake tests"];
@@ -215,7 +215,7 @@ export function GraphSearch({
               className="flex cursor-pointer items-baseline gap-2 rounded-md px-2 py-1.5 aria-selected:bg-zinc-100 dark:aria-selected:bg-zinc-800/80"
             >
               <span className="translate-y-px">
-                <NodeMark family={node.family} small={!isPage(node) && node.kind !== "topic"} />
+                <NodeMark family={node.family} small={isIdea(node)} service={node.service} />
               </span>
               <span className="min-w-0">
                 <span className="line-clamp-2 text-sm leading-snug text-zinc-800 dark:text-zinc-200">

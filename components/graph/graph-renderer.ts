@@ -1,5 +1,7 @@
-import type { KnowledgeGraph } from "@/lib/knowledge-graph/types";
+import type { EdgeKind, KnowledgeGraph } from "@/lib/knowledge-graph/types";
+import { createPictureLoader, type Picture, type Thumbnails } from "./node-pictures";
 import { isPage } from "./node-text";
+import { GLYPH_BOX, SERVICE_GLYPHS } from "./service-glyphs";
 
 /**
  * Draws the knowledge graph into a 2D canvas with a hand-rolled perspective
@@ -10,6 +12,9 @@ import { isPage } from "./node-text";
  * The renderer lives outside React. It owns the camera, the pointer handling
  * and the frame loop, and it only draws when something changed: an idle graph
  * costs nothing.
+ *
+ * Most nodes are dots. A page that has a picture wears it once it has loaded,
+ * and a profile wears the mark of its service.
  */
 
 /** How far overlays reach into the canvas from each edge, in CSS pixels. */
@@ -43,6 +48,8 @@ export interface GraphRenderer {
 }
 
 interface RendererOptions {
+  /** Small copies of the pictures that nodes wear, by the path of the picture. */
+  thumbnails: Thumbnails;
   onSelect(node: number | null): void;
   /** Called once, the first time the visitor moves the graph. */
   onInteract?(): void;
@@ -73,14 +80,35 @@ const INERTIA_KEEP = 0.996;
 /** Time constant of the dim/undim fade. */
 const EMPHASIS_MS = 70;
 const INSET_MS = 120;
+/** Time constant of a dot turning into its picture once the picture has loaded. */
+const REVEAL_MS = 80;
+/** Time constant of a picture growing when it comes into focus. */
+const LIFT_MS = 45;
 
 // --- marks -------------------------------------------------------------------
 const PAGE_RADIUS = 7;
 const IDEA_RADIUS = 4;
 const TOPIC_RADIUS = 4.5;
+const PROFILE_RADIUS = 11;
+/** A bare symbol takes this share of the disc that the graph puts behind it. */
+const SYMBOL_SHARE = 0.52;
 const SURFACE_RING = 2;
+/** A picture covers as much of the canvas as a square with this side, before perspective. */
+const PICTURE_SIDE = 46;
+/** How many times larger a picture gets close to the camera, at most. */
+const PICTURE_MAX_ZOOM = 3;
+/** The frame of a picture, in the colour of its family. */
+const PICTURE_FRAME = 1.5;
+/** The corner radius of a picture, as a share of its shorter side. */
+const PICTURE_CORNER = 0.12;
+/** A picture in focus grows by this share: there is more to see in it than in a dot. */
+const PICTURE_LIFT = 0.3;
+/** How dark an edge is, as a share of the nodes it joins. */
+const EDGE_WEIGHT: Record<EdgeKind, number> = { part: 0.55, profile: 0.55, topic: 0.4, similar: 0.3 };
 /** A pointer within this many pixels of a node hits it (24 px target at least). */
 const MIN_HIT_RADIUS = 12;
+/** Under a pointer, a picture counts as a dot whose centre is this far away. */
+const PICTURE_RANK = 7;
 const CLICK_SLOP = 5;
 /** How far the farthest nodes fade towards the background. */
 const FOG = 0.62;
@@ -114,6 +142,8 @@ const LABEL_SPOTS: readonly (readonly [side: number, level: number])[] = [
   [0.4, 1],
   [0.4, -1],
 ];
+/** The name of a picture or of a mark reads best under it, like a caption. */
+const CAPTION_SPOT = 2;
 
 type Role = "case" | "post" | "skill" | "topic" | "ink" | "muted" | "edge";
 const ROLES: Role[] = ["case", "post", "skill", "topic", "ink", "muted", "edge"];
@@ -141,7 +171,7 @@ function truncate(text: string, length: number): string {
 export function createGraphRenderer(
   canvas: HTMLCanvasElement,
   graph: KnowledgeGraph,
-  { onSelect, onInteract }: RendererOptions
+  { thumbnails, onSelect, onInteract }: RendererOptions
 ): GraphRenderer {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("This browser cannot draw to a 2D canvas.");
@@ -159,11 +189,21 @@ export function createGraphRenderer(
   const baseRadius = nodes.map((node) =>
     node.kind === "topic"
       ? TOPIC_RADIUS + Math.min(node.degree, 8) * 0.3
-      : isPage(node)
-        ? PAGE_RADIUS
-        : IDEA_RADIUS
+      : node.service
+        ? PROFILE_RADIUS
+        : isPage(node)
+          ? PAGE_RADIUS
+          : IDEA_RADIUS
   );
-  const hoverLabel = nodes.map((node) => truncate(node.title, 64));
+  /** The nodes that have a picture to wear. */
+  const pictured = nodes.flatMap((node, i) => (node.image ? [i] : []));
+  const marks = new Map(
+    Object.entries(SERVICE_GLYPHS).map(([service, glyph]) => [service, { ...glyph, shape: new Path2D(glyph.path) }])
+  );
+  // Under the pointer a node shows its whole title, and a profile its handle too.
+  const hoverLabel = nodes.map((node) =>
+    node.service ? `${node.title} ${node.excerpt}` : truncate(node.title, 64)
+  );
   const compactLabel = nodes.map((node) => truncate(node.label.replace(/…$/, ""), COMPACT_LABEL_LENGTH));
 
   // --- state -----------------------------------------------------------------
@@ -200,18 +240,31 @@ export function createGraphRenderer(
   const emphasis = new Float32Array(count).fill(1);
   const emphasisTarget = new Float32Array(count).fill(1);
 
+  /** 0–1: how far a node has turned from a dot into its picture. */
+  const reveal = new Float32Array(count);
+  /** 0–1: how far a picture has grown because it is in focus. */
+  const lift = new Float32Array(count);
+
   // Screen-space result of the last frame; hit-testing reads it.
   const screenX = new Float32Array(count);
   const screenY = new Float32Array(count);
+  /** The radius of a node as a dot. */
   const screenRadius = new Float32Array(count);
+  /** Half the width and half the height of a node: the radius twice, unless it wears a picture. */
+  const extentX = new Float32Array(count);
+  const extentY = new Float32Array(count);
   const depthOf = new Float32Array(count);
   const scaleOf = new Float32Array(count);
   const order = Array.from({ length: count }, (_, i) => i);
   /** Where each label sat in the last frame: a position in `LABEL_SPOTS`. */
   const labelSpot = new Uint8Array(count);
+  nodes.forEach((node, i) => {
+    if (node.image || node.service) labelSpot[i] = CAPTION_SPOT;
+  });
 
   // --- colours ---------------------------------------------------------------
   let surface = "#ffffff";
+  let dark = false;
   let shades = {} as Record<Role, string[]>;
   let fontFamily = "system-ui, sans-serif";
   const textWidths = new Map<string, number>();
@@ -245,6 +298,7 @@ export function createGraphRenderer(
     }
     fontFamily = getComputedStyle(canvas).fontFamily || fontFamily;
     textWidths.clear();
+    dark = document.documentElement.classList.contains("dark");
   }
 
   /** `strength` 1 is the full colour, 0 is the background. */
@@ -266,6 +320,14 @@ export function createGraphRenderer(
 
   function invalidate() {
     if (!frameId && !destroyed) frameId = requestAnimationFrame(frame);
+  }
+
+  const pictures = createPictureLoader(thumbnails, invalidate);
+
+  /** The picture of a node for the current theme, once it has loaded. */
+  function pictureOf(i: number): Picture | null {
+    const image = nodes[i].image;
+    return image ? pictures.get((dark && image.dark) || image.src) : null;
   }
 
   function frame(now: number) {
@@ -341,6 +403,27 @@ export function createGraphRenderer(
       }
     }
 
+    const revealBlend = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / REVEAL_MS);
+    const liftBlend = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / LIFT_MS);
+    for (const i of pictured) {
+      // Without its picture (not loaded yet, or the theme changed) a node is a dot.
+      if (!pictureOf(i)) {
+        reveal[i] = lift[i] = 0;
+        continue;
+      }
+      if (reveal[i] > 0.99) reveal[i] = 1;
+      else {
+        reveal[i] += (1 - reveal[i]) * revealBlend;
+        moving = true;
+      }
+      const gap = (i === hovered || i === preview || i === selected ? 1 : 0) - lift[i];
+      if (Math.abs(gap) < 0.01) lift[i] += gap;
+      else {
+        lift[i] += gap * liftBlend;
+        moving = true;
+      }
+    }
+
     return moving;
   }
 
@@ -380,7 +463,18 @@ export function createGraphRenderer(
       scaleOf[i] = scale / referenceScale;
       screenX[i] = centerX + x * scale;
       screenY[i] = centerY - y * scale;
-      screenRadius[i] = baseRadius[i] * dotSize * clamp(Math.pow(scaleOf[i], 0.8), 0.5, 2.4);
+      const zoom = Math.pow(scaleOf[i], 0.8);
+      const radius = baseRadius[i] * dotSize * clamp(zoom, 0.5, 2.4);
+      screenRadius[i] = extentX[i] = extentY[i] = radius;
+
+      const picture = reveal[i] > 0 ? pictureOf(i) : null;
+      if (!picture) continue;
+      // Pictures of every shape cover the same area, so none of them outweighs the others.
+      const side =
+        PICTURE_SIDE * dotSize * clamp(zoom, 0.5, PICTURE_MAX_ZOOM) * (1 + PICTURE_LIFT * lift[i]);
+      const stretch = Math.sqrt(picture.aspect);
+      extentX[i] += ((side * stretch) / 2 - radius) * reveal[i];
+      extentY[i] += (side / stretch / 2 - radius) * reveal[i];
     }
     return distance;
   }
@@ -434,8 +528,7 @@ export function createGraphRenderer(
       const b = edge.target;
       if (scaleOf[a] === 0 || scaleOf[b] === 0) continue;
       const touchesActive = active !== null && (a === active || b === active);
-      const weight = edge.kind === "part" ? 0.55 : edge.kind === "topic" ? 0.4 : 0.3;
-      const strength = Math.min(strengthOf(a), strengthOf(b)) * (touchesActive ? 1 : weight);
+      const strength = Math.min(strengthOf(a), strengthOf(b)) * (touchesActive ? 1 : EDGE_WEIGHT[edge.kind]);
       if (strength < 0.03) continue;
       ctx.strokeStyle = shade(touchesActive ? "ink" : "edge", touchesActive ? strength * 0.75 : strength);
       ctx.lineWidth = touchesActive ? 1.25 : 1;
@@ -447,35 +540,59 @@ export function createGraphRenderer(
 
     // Nodes, far to near.
     order.sort((a, b) => depthOf[b] - depthOf[a]);
+    const grow = 0.6 + 0.4 * appear;
     for (const i of order) {
       if (scaleOf[i] === 0) continue;
       const node = nodes[i];
-      const radius = screenRadius[i] * (0.6 + 0.4 * appear);
       const strength = strengthOf(i);
       const x = screenX[i];
       const y = screenY[i];
+      const halfWidth = extentX[i] * grow;
+      const halfHeight = extentY[i] * grow;
+      const picture = reveal[i] > 0 ? pictureOf(i) : null;
+      // A dot is a box with corners as round as they get.
+      const round = Math.min(halfWidth, halfHeight);
+      const corner = picture ? round + (2 * round * PICTURE_CORNER - round) * reveal[i] : round;
 
       // A ring of background colour keeps overlapping nodes apart.
       ctx.fillStyle = surface;
-      ctx.beginPath();
-      ctx.arc(x, y, radius + SURFACE_RING, 0, Math.PI * 2);
+      traceBox(x, y, halfWidth + SURFACE_RING, halfHeight + SURFACE_RING, corner + SURFACE_RING);
       ctx.fill();
 
-      ctx.beginPath();
-      if (node.kind === "topic") {
-        ctx.arc(x, y, radius - 0.75, 0, Math.PI * 2);
+      const mark = node.service && marks.get(node.service);
+      if (picture) {
+        drawPicture(picture, x, y, halfWidth, halfHeight, corner, shade(roleOf(i), strength), i, strength);
+      } else if (mark) {
+        const ink = shade("ink", strength);
+        if (!mark.disc) {
+          ctx.fillStyle = ink;
+          traceBox(x, y, round, round, round);
+          ctx.fill();
+        }
+        // The ring above is behind the mark, so the holes in a disc show the background.
+        const size = mark.disc ? 2 * round : 2 * round * SYMBOL_SHARE;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size / GLYPH_BOX, size / GLYPH_BOX);
+        ctx.translate(-mark.center[0], -mark.center[1]);
+        ctx.fillStyle = mark.disc ? ink : surface;
+        ctx.fill(mark.shape);
+        ctx.restore();
+      } else if (node.kind === "topic") {
+        ctx.beginPath();
+        ctx.arc(x, y, round - 0.75, 0, Math.PI * 2);
         ctx.strokeStyle = shade("topic", strength);
         ctx.lineWidth = 1.5;
         ctx.stroke();
       } else {
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = shade(node.family, strength);
+        ctx.fillStyle = shade(roleOf(i), strength);
+        traceBox(x, y, round, round, round);
         ctx.fill();
       }
 
       if (i === selected || i === hovered || i === preview) {
-        ctx.beginPath();
-        ctx.arc(x, y, radius + SURFACE_RING + 2, 0, Math.PI * 2);
+        const reach = SURFACE_RING + 2;
+        traceBox(x, y, halfWidth + reach, halfHeight + reach, corner + reach);
         ctx.strokeStyle = shade("ink", i === selected ? 1 : 0.55);
         ctx.lineWidth = i === selected ? 1.5 : 1;
         ctx.stroke();
@@ -483,6 +600,65 @@ export function createGraphRenderer(
     }
 
     drawLabels(active, strengthOf);
+  }
+
+  /** The colour a node wears. A profile wears the colour of the text. */
+  function roleOf(i: number): Role {
+    const family = nodes[i].family;
+    return family === "profile" ? "ink" : family;
+  }
+
+  /** Starts a path: a box around a centre, with round corners. With equal halves and that radius, a circle. */
+  function traceBox(x: number, y: number, halfWidth: number, halfHeight: number, radius: number) {
+    const r = Math.max(0, Math.min(radius, halfWidth, halfHeight));
+    const left = x - halfWidth;
+    const right = x + halfWidth;
+    const top = y - halfHeight;
+    const bottom = y + halfHeight;
+    ctx.beginPath();
+    ctx.moveTo(left + r, top);
+    ctx.arcTo(right, top, right, bottom, r);
+    ctx.arcTo(right, bottom, left, bottom, r);
+    ctx.arcTo(left, bottom, left, top, r);
+    ctx.arcTo(left, top, right, top, r);
+    ctx.closePath();
+  }
+
+  /**
+   * A picture in a frame of its family colour. While `reveal` runs from 0 to
+   * 1 the box grows out of the dot and the picture fades in over its colour.
+   */
+  function drawPicture(
+    picture: Picture,
+    x: number,
+    y: number,
+    halfWidth: number,
+    halfHeight: number,
+    corner: number,
+    frame: string,
+    i: number,
+    strength: number
+  ) {
+    ctx.fillStyle = frame;
+    traceBox(x, y, halfWidth, halfHeight, corner);
+    ctx.fill();
+
+    const innerWidth = halfWidth - PICTURE_FRAME;
+    const innerHeight = halfHeight - PICTURE_FRAME;
+    if (innerWidth <= 0 || innerHeight <= 0) return;
+    ctx.save();
+    traceBox(x, y, innerWidth, innerHeight, corner - PICTURE_FRAME);
+    ctx.clip();
+    // Behind the picture: the colour of the dot at first, the background at the end.
+    // A picture that fades with distance then fades towards the background.
+    ctx.fillStyle = shade(roleOf(i), strength * (1 - reveal[i]));
+    ctx.fillRect(x - innerWidth, y - innerHeight, 2 * innerWidth, 2 * innerHeight);
+    ctx.globalAlpha = clamp(strength, 0, 1) * reveal[i];
+    // The box has the shape of the picture only at the end: until then the picture covers it.
+    const width = Math.max(2 * innerWidth, 2 * innerHeight * picture.aspect);
+    const height = width / picture.aspect;
+    picture.draw(ctx, x - width / 2, y - height / 2, width, height, pixelRatio);
+    ctx.restore();
   }
 
   function drawLabels(active: number | null, strengthOf: (i: number) => number) {
@@ -500,6 +676,8 @@ export function createGraphRenderer(
       else if (!hits && active !== null && neighbours[active].has(i)) priority = 1;
       else if (hits?.has(i)) priority = 2;
       else if (emphasis[i] < 0.9) priority = -1;
+      // The mark of a service says its name already.
+      else if (node.service) priority = -1;
       else if (page) priority = 3;
       // Topics that link pages get their name before topics of one page.
       else if (node.kind === "topic") priority = node.degree > 1 ? 4 : 5;
@@ -520,13 +698,17 @@ export function createGraphRenderer(
     labels.sort((a, b) => a.priority - b.priority || depthOf[a.node] - depthOf[b.node]);
 
     // A label keeps clear of the overlays, of the labels placed before it and
-    // of the dots.
+    // of the dots. When it has to, it may cover a dot, but never a picture.
     const texts: Box[] = [...covered];
     const dots: Box[] = [];
     for (let i = 0; i < count; i++) {
-      if (scaleOf[i] === 0 || emphasis[i] < 0.5) continue;
-      const reach = screenRadius[i] + 1;
-      dots.push([screenX[i] - reach, screenY[i] - reach, screenX[i] + reach, screenY[i] + reach]);
+      if (scaleOf[i] === 0) continue;
+      const reachX = extentX[i] + 1;
+      const reachY = extentY[i] + 1;
+      const box: Box = [screenX[i] - reachX, screenY[i] - reachY, screenX[i] + reachX, screenY[i] + reachY];
+      // A picture is large even when it is dim. A dim dot is not in the way.
+      if (reveal[i] >= 0.5) texts.push(box);
+      else if (emphasis[i] >= 0.5) dots.push(box);
     }
     const minLeft = inset.left + 8;
     const maxRight = width - inset.right - 8;
@@ -541,14 +723,15 @@ export function createGraphRenderer(
       const i = label.node;
       const text = compact && label.priority > 0 ? compactLabel[i] : label.text;
       const textWidth = measure(label.font, text);
-      const gap = screenRadius[i] + SURFACE_RING + 5;
+      const gapX = extentX[i] + SURFACE_RING + 5;
+      const gapY = extentY[i] + SURFACE_RING + 5;
 
       /** The box of the label at one of its spots around the dot. */
       const boxAt = (spot: number): Box => {
         const [side, level] = LABEL_SPOTS[spot];
         const left =
-          side > 0 ? screenX[i] + gap * side : side < 0 ? screenX[i] - gap - textWidth : screenX[i] - textWidth / 2;
-        const middle = screenY[i] + level * (gap + 6);
+          side > 0 ? screenX[i] + gapX * side : side < 0 ? screenX[i] - gapX - textWidth : screenX[i] - textWidth / 2;
+        const middle = screenY[i] + level * (gapY + 6);
         return [left - 2, middle - 8, left + textWidth + 2, middle + 8];
       };
       const find = (avoidDots: boolean): Box | null => {
@@ -569,7 +752,7 @@ export function createGraphRenderer(
       // The name of a page, or of a node in focus, matters more than a covered
       // dot. On a small canvas there are too many dots under every name for that.
       if (!box && label.priority <= (compact ? 2 : 3)) box = find(false);
-      if (!box && label.priority === 0) box = boxAt(screenX[i] + gap + textWidth > maxRight ? 1 : 0);
+      if (!box && label.priority === 0) box = boxAt(screenX[i] + gapX + textWidth > maxRight ? 1 : 0);
       if (!box) continue;
       texts.push(box);
 
@@ -626,17 +809,36 @@ export function createGraphRenderer(
 
   // --- pointer ---------------------------------------------------------------
   function nodeAt(x: number, y: number): number | null {
+    // A picture hides the nodes behind it: find the nearest picture under the pointer …
+    let cover = -1;
+    for (const i of pictured) {
+      if (scaleOf[i] === 0 || reveal[i] < 0.5) continue;
+      if (Math.abs(screenX[i] - x) > extentX[i] || Math.abs(screenY[i] - y) > extentY[i]) continue;
+      if (cover < 0 || depthOf[i] < depthOf[cover]) cover = i;
+    }
+
     let best: number | null = null;
-    let bestDistance = Infinity;
+    let bestRank = Infinity;
     for (let i = 0; i < count; i++) {
       if (scaleOf[i] === 0) continue;
-      const reach = Math.max(screenRadius[i] + 4, MIN_HIT_RADIUS);
-      const distance = Math.hypot(screenX[i] - x, screenY[i] - y);
-      if (distance > reach) continue;
+      // … and leave those nodes out.
+      if (cover >= 0 && depthOf[i] > depthOf[cover]) continue;
+      const dx = Math.abs(screenX[i] - x);
+      const dy = Math.abs(screenY[i] - y);
+      let rank: number;
+      if (reveal[i] >= 0.5) {
+        const outside = Math.max(dx - extentX[i], dy - extentY[i], 0);
+        if (outside > 4) continue;
+        // A dot in front of a picture wins only while the pointer is on the dot itself.
+        rank = PICTURE_RANK + outside;
+      } else {
+        rank = Math.hypot(dx, dy);
+        if (rank > Math.max(screenRadius[i] + 4, MIN_HIT_RADIUS)) continue;
+      }
       // Among overlapping targets prefer the closest centre, then the node in focus.
-      const rank = distance - emphasis[i] * 4;
-      if (rank < bestDistance) {
-        bestDistance = rank;
+      rank -= emphasis[i] * 4;
+      if (rank < bestRank) {
+        bestRank = rank;
         best = i;
       }
     }
@@ -784,6 +986,8 @@ export function createGraphRenderer(
   const themeObserver = new MutationObserver(() => {
     refreshTheme();
     draw();
+    // A page may have another picture for this theme: let it come in.
+    invalidate();
   });
 
   const api: GraphRenderer = {
@@ -832,6 +1036,7 @@ export function createGraphRenderer(
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       themeObserver.disconnect();
+      pictures.destroy();
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);

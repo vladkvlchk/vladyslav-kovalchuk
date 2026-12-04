@@ -2,18 +2,60 @@
 
 import Link from "next/link";
 import type { ReactNode, RefObject } from "react";
-import type { GraphNode } from "@/lib/knowledge-graph/types";
+import type { GraphNode, NodeImage } from "@/lib/knowledge-graph/types";
 import { NodeMark } from "./node-mark";
+import type { Thumbnails } from "./node-pictures";
 import { NodeRow, TopicChip, type NodeActions } from "./node-row";
-import { describeNode, isPage, readAction } from "./node-text";
+import { describeNode, isIdea, readAction } from "./node-text";
 import type { Relations } from "./relations";
 
 interface NodeDetailsProps extends NodeActions {
   panelRef: RefObject<HTMLElement | null>;
   nodes: readonly GraphNode[];
   relations: Relations;
+  thumbnails: Thumbnails;
   index: number;
   onClose(): void;
+}
+
+const COVER = "aspect-[16/10] w-full object-cover object-top";
+
+/**
+ * The picture of a page, as wide as the panel. It is the file that the graph
+ * drew the node from, so the browser has it already. On a narrow screen the
+ * sheet is too short for it.
+ */
+function Cover({ image, thumbnails }: { image: NodeImage; thumbnails: Thumbnails }) {
+  const light = thumbnails[image.src];
+  const dark = image.dark ? thumbnails[image.dark] : undefined;
+  if (!light) return null;
+  // Plain <img>: the optimizer made these copies already, and next/image would
+  // ask for others. The title next to the picture says what it shows. A lazy
+  // image that is not shown (the other theme, a narrow screen) is not downloaded.
+  /* eslint-disable @next/next/no-img-element */
+  return (
+    <div className="mx-2 mt-3 overflow-hidden rounded-lg border border-zinc-200 max-md:hidden dark:border-zinc-800">
+      <img
+        src={light.src}
+        srcSet={light.srcSet}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={`${COVER} ${dark ? "dark:hidden" : ""}`}
+      />
+      {dark && (
+        <img
+          src={dark.src}
+          srcSet={dark.srcSet}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={`${COVER} hidden dark:block`}
+        />
+      )}
+    </div>
+  );
+  /* eslint-enable @next/next/no-img-element */
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -65,6 +107,7 @@ export function NodeDetails({
   panelRef,
   nodes,
   relations,
+  thumbnails,
   index,
   onSelect,
   onPreview,
@@ -75,6 +118,7 @@ export function NodeDetails({
   const ideas = relations.ideas[index];
   const topics = relations.topics[index];
   const pages = relations.pages[index];
+  const profiles = relations.profiles[index];
 
   return (
     <aside
@@ -84,7 +128,7 @@ export function NodeDetails({
     >
       <div className="flex items-start justify-between gap-3 pl-2">
         <p className="flex min-w-0 items-center gap-1.5 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          <NodeMark family={node.family} small={!isPage(node) && node.kind !== "topic"} />
+          <NodeMark family={node.family} small={isIdea(node)} service={node.service} />
           <span className="truncate">{describeNode(node, nodes)}</span>
         </p>
         <button
@@ -104,7 +148,13 @@ export function NodeDetails({
         </button>
       </div>
 
-      <h2 className="mt-1.5 px-2 text-base leading-snug font-semibold text-balance text-zinc-900 dark:text-zinc-100">
+      {node.image && <Cover key={node.id} image={node.image} thumbnails={thumbnails} />}
+
+      <h2
+        className={`px-2 text-base leading-snug font-semibold text-balance text-zinc-900 dark:text-zinc-100 ${
+          node.image ? "mt-3 max-md:mt-1.5" : "mt-1.5"
+        }`}
+      >
         {node.title}
       </h2>
       {node.excerpt && (
@@ -150,6 +200,18 @@ export function NodeDetails({
             {topics.map((topic) => (
               <li key={nodes[topic].id} className="flex">
                 <TopicChip {...actions} index={topic} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {profiles.length > 0 && (
+        <Section title={profiles.length === 1 ? "Another profile" : "Other profiles"}>
+          <ul>
+            {profiles.map((profile) => (
+              <li key={nodes[profile].id}>
+                <NodeRow {...actions} index={profile} />
               </li>
             ))}
           </ul>

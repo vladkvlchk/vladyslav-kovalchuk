@@ -8,7 +8,8 @@ import { GraphSearch } from "./graph-search";
 import { NodeDetails } from "./node-details";
 import { NodeIndex } from "./node-index";
 import { NodeMark } from "./node-mark";
-import { isPage } from "./node-text";
+import type { Thumbnails } from "./node-pictures";
+import { isIdea, isPage } from "./node-text";
 import { buildRelations } from "./relations";
 import { setSelectedNodeId, useSelectedNodeId } from "./use-selected-node";
 import { useSemanticSearch } from "./use-semantic-search";
@@ -41,15 +42,19 @@ function boxWithin(root: HTMLElement, element: HTMLElement): Box {
  * The page at /graph: the canvas, and around it the three ways to pick a node.
  * Click it in the graph, find it by meaning, or browse the plain list.
  */
-export function GraphExplorer({ graph }: { graph: KnowledgeGraph }) {
+export function GraphExplorer({ graph, thumbnails }: { graph: KnowledgeGraph; thumbnails: Thumbnails }) {
   const { nodes } = graph;
   const indexId = useId();
 
   const indexById = useMemo(() => new Map(nodes.map((node, index) => [node.id, index])), [nodes]);
   const relations = useMemo(() => buildRelations(graph), [graph]);
   const searcher = useMemo(() => createSearcher(nodes), [nodes]);
-  const pageCount = useMemo(() => nodes.filter(isPage).length, [nodes]);
-  const ideaCount = useMemo(() => nodes.filter((node) => node.parent >= 0).length, [nodes]);
+  // A profile is a page on another site: it is in the graph, but not in this count.
+  const pageCount = useMemo(
+    () => nodes.filter((node) => isPage(node) && node.kind !== "profile").length,
+    [nodes]
+  );
+  const ideaCount = useMemo(() => nodes.filter(isIdea).length, [nodes]);
 
   const selected = indexById.get(useSelectedNodeId()) ?? null;
   const [query, setQuery] = useState("");
@@ -83,6 +88,7 @@ export function GraphExplorer({ graph }: { graph: KnowledgeGraph }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const renderer = createGraphRenderer(canvas, graph, {
+      thumbnails,
       onSelect: (node) => setSelectedNodeId(node === null ? null : graph.nodes[node].id),
       onInteract: () => setExplored(true),
     });
@@ -91,7 +97,7 @@ export function GraphExplorer({ graph }: { graph: KnowledgeGraph }) {
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [graph]);
+  }, [graph, thumbnails]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -366,6 +372,7 @@ export function GraphExplorer({ graph }: { graph: KnowledgeGraph }) {
           panelRef={panelRef}
           nodes={nodes}
           relations={relations}
+          thumbnails={thumbnails}
           index={selected}
           onSelect={select}
           onPreview={pointAt}
