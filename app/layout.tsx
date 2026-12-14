@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
+import { site } from "@/data/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -14,21 +15,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // The base of every relative address below.
+  metadataBase: new URL(site.url),
   title: {
-    default: "Vladyslav Kovalchuk — Frontend Engineer",
-    template: "%s — Vladyslav Kovalchuk",
+    default: `${site.author} — ${site.role}`,
+    template: `%s — ${site.author}`,
   },
-  description:
-    "Frontend engineer focused on building reliable, performant interfaces for complex products.",
+  description: site.description,
+  // "./" is the address of the page that is rendered. So each page names itself
+  // as the one address to index, whatever query string a visitor came with.
+  alternates: { canonical: "./" },
   icons: {
     icon: "/me.png",
     apple: "/me.png",
   },
+  // No title and no description here: each page then shows its own in a link
+  // preview, not the ones of the home page.
   openGraph: {
-    title: "Vladyslav Kovalchuk — Frontend Engineer",
-    description:
-      "Frontend engineer focused on building reliable, performant interfaces for complex products.",
     type: "website",
+    siteName: site.author,
+    url: "./",
   },
 };
 

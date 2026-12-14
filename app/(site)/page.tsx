@@ -6,6 +6,7 @@ import { CaseCard } from "@/components/case-card";
 import { PostCard } from "@/components/post-card";
 import { Section } from "@/components/section";
 import { AsciiVideoBackground } from "@/components/ascii-video-background";
+import { AuthorStructuredData } from "@/components/author-structured-data";
 
 // Tight translucent backdrop used on text blocks so the ASCII art behind
 // stays visible but doesn't compromise readability.
@@ -39,6 +40,7 @@ const focus = [
 export default function Home() {
   return (
     <>
+      <AuthorStructuredData />
       <AsciiVideoBackground />
       {/* Hero */}
       <section className="pt-20 pb-16 sm:pt-28 sm:pb-20">

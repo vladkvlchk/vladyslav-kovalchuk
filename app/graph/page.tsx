@@ -10,7 +10,8 @@ export const metadata: Metadata = {
   description:
     "Every case study and article on this site as one 3D map: pages, the ideas inside them and their topics, with search by meaning.",
   // Unlisted for now: no page links here, and search engines are asked to skip it.
-  // Remove this line when the link goes into the header and the footer.
+  // When the link goes into the header and the footer, remove this line and
+  // add /graph to app/sitemap.ts.
   robots: { index: false },
 };
 
