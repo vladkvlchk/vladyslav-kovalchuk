@@ -1,3 +1,4 @@
+import { FRONT_YAW } from "@/lib/knowledge-graph/front";
 import type { EdgeKind, KnowledgeGraph } from "@/lib/knowledge-graph/types";
 import { createPictureLoader, type Picture, type Thumbnails } from "./node-pictures";
 import { isPage } from "./node-text";
@@ -57,7 +58,6 @@ interface RendererOptions {
 
 // --- camera ------------------------------------------------------------------
 const FIELD_OF_VIEW = (38 * Math.PI) / 180;
-const DEFAULT_YAW = 0.5;
 const DEFAULT_PITCH = 0.22;
 /** From here the whole graph just fits the smaller side of the canvas. */
 const DEFAULT_DISTANCE = 3.3;
@@ -212,7 +212,7 @@ export function createGraphRenderer(
   let pixelRatio = 1;
 
   const camera = {
-    yaw: DEFAULT_YAW,
+    yaw: FRONT_YAW,
     pitch: DEFAULT_PITCH,
     distance: DEFAULT_DISTANCE,
     target: [0, 0, 0] as [number, number, number],

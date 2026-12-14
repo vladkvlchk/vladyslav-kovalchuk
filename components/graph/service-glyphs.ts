@@ -32,4 +32,11 @@ export const SERVICE_GLYPHS: Record<ProfileService, ServiceGlyph> = {
     disc: true,
     center: [12, 12],
   },
+  // The letters of the mark without the square around them, scaled to fill the
+  // box: with the square, this node would be the one profile that is not round.
+  linkedin: {
+    path: "M24 23.981H19.032V16.199C19.032 14.343 18.994 11.955 16.444 11.955C13.854 11.955 13.459 13.974 13.459 16.062V23.981H8.492V7.977H13.263V10.159H13.328C13.994 8.901 15.615 7.574 18.037 7.574C23.069 7.574 24 10.886 24 15.197V23.981ZM2.883 5.788C1.284 5.788 0 4.494 0 2.902C0 1.312 1.286 0.019 2.883 0.019C4.476 0.019 5.767 1.312 5.767 2.902C5.767 4.494 4.475 5.788 2.883 5.788ZM5.373 23.981H0.393V7.977H5.373V23.981Z",
+    disc: false,
+    center: [12, 12],
+  },
 };

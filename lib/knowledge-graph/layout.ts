@@ -1,3 +1,5 @@
+import { FRONT_YAW } from "./front";
+
 /**
  * Places the nodes of a graph in 3D.
  *
@@ -42,12 +44,18 @@ const VELOCITY_KEEP = 0.6;
 
 /**
  * The ring of loose nodes, in units of the radius of the graph: how far each
- * node is from the next one. On a phone the graph is small, and closer than
- * this the marks of two profiles touch.
+ * node is from the next one around the ring. On a phone the graph is small,
+ * and closer than this the marks of two profiles touch.
  */
 const RING_SPACING = 0.4;
-/** How far the ring floats above the highest node of the graph. */
-const RING_RISE = 0.2;
+/** How far the lower nodes of the ring float above the highest node of the graph. */
+const RING_RISE = 0.115;
+/**
+ * How far every second node of the ring is above the others. The camera sees
+ * the ring almost from its side, so while the graph turns, one node passes in
+ * front of the next one. At one height the front node would hide the other.
+ */
+const RING_STEP = 0.1;
 
 /** Small deterministic PRNG (mulberry32), so a layout never depends on Math.random. */
 function createRandom(seed: number): () => number {
@@ -123,6 +131,33 @@ function linkedGroups(count: number, links: LayoutLink[]): number[][] {
   }
   // On a tie the group with the lowest node index goes first.
   return [...groups.values()].sort((a, b) => b.length - a.length || a[0] - b[0]);
+}
+
+/**
+ * The angle of the first node of a ring of `count` nodes, measured from the
+ * right of the front view.
+ *
+ * The front view shows the ring from its side, as a line, and the nodes as
+ * points on that line. This is the angle that leaves the widest gap between
+ * two neighbours on the line. Of the angles that do, it is the one with the
+ * first node at the left end and the second node next to it.
+ */
+function turnOfRing(count: number): number {
+  const STEPS = 720;
+  let best = Math.PI;
+  let widest = -Infinity;
+  for (let step = 0; step <= STEPS; step++) {
+    const turn = Math.PI - ((Math.PI / count) * step) / STEPS;
+    const places = Array.from({ length: count }, (_, k) => Math.cos(turn + (2 * Math.PI * k) / count));
+    places.sort((a, b) => a - b);
+    let gap = Infinity;
+    for (let k = 1; k < count; k++) gap = Math.min(gap, places[k] - places[k - 1]);
+    if (gap > widest) {
+      widest = gap;
+      best = turn;
+    }
+  }
+  return best;
 }
 
 /** Moves the centroid to the origin and scales the farthest node to radius 1. */
@@ -240,19 +275,22 @@ export function layoutGraph({ count, links: allLinks, vectors }: LayoutInput): P
   // the vertical axis: the graph turns about that axis, so the ring stays at
   // the top of the view whichever way the graph faces. Above, not below: the
   // camera looks down at the graph a little, so its near side reaches low in
-  // the view and its far side leaves room over it.
+  // the view and its far side leaves room over it. The ring is turned so that
+  // the front view shows its nodes side by side.
   if (loose.length > 0) {
     // One node alone sits on the axis.
     const radius = loose.length > 1 ? RING_SPACING / (2 * Math.sin(Math.PI / loose.length)) : 0;
     let top = 0;
     for (const i of body) top = Math.max(top, position[i][1]);
     const height = top + RING_RISE;
+    const turn = FRONT_YAW + turnOfRing(loose.length);
+    let reach = 0;
     loose.forEach((i, k) => {
-      const angle = (2 * Math.PI * k) / loose.length;
-      position[i] = [radius * Math.cos(angle), height, radius * Math.sin(angle)];
+      const angle = turn + (2 * Math.PI * k) / loose.length;
+      position[i] = [radius * Math.cos(angle), height + (k % 2) * RING_STEP, radius * Math.sin(angle)];
+      reach = Math.max(reach, Math.hypot(...position[i]));
     });
     // The graph keeps its place and its size, unless the ring reaches out of radius 1.
-    const reach = Math.hypot(radius, height);
     if (reach > 1) for (const p of position) for (let k = 0; k < 3; k++) p[k] /= reach;
   }
 

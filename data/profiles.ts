@@ -5,7 +5,7 @@
  * A new service needs its mark in `components/graph/service-glyphs.ts`; the
  * type check fails until it has one.
  */
-export type ProfileService = "x" | "github" | "pinterest";
+export type ProfileService = "x" | "github" | "pinterest" | "linkedin";
 
 export interface Profile {
   service: ProfileService;
@@ -41,5 +41,13 @@ export const profiles: Profile[] = [
     handle: "@prostoandrei9",
     href: "https://www.pinterest.com/prostoandrei9/",
     about: "My profile on Pinterest: boards of saved pictures.",
+  },
+  {
+    service: "linkedin",
+    name: "LinkedIn",
+    handle: "in/vladkvlchk",
+    href: "https://www.linkedin.com/in/vladkvlchk/",
+    about:
+      "My profile on LinkedIn: my work experience and career, like a resume or CV. Recruiters and employers can contact me there.",
   },
 ];
